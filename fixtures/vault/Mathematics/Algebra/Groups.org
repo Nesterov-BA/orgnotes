@@ -1,0 +1,10 @@
+#+TITLE: Основы теории групп
+
+* Определение
+:PROPERTIES:
+:CUSTOM_ID: group-definition
+:END:
+Группа — множество с бинарной операцией и нейтральным элементом.
+
+[[file:Rings.org][Кольца]]
+[[file:../Topology/Groups.org][Топологические группы]]

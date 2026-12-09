@@ -1,0 +1,21 @@
+#+TITLE: Неизвестные конструкции
+#+X_FIXTURE_DIRECTIVE: значение 😀
+
+* Раздел
+:PROPERTIES:
+:CUSTOM_ID: unknown-syntax
+:X_FIXTURE: сохранить пробелы
+:END:
+# Комментарий с разметкой [[пример]].
+
+:FIXTURE_DRAWER:
+Строка, которую нужно сохранить.
+:END:
+
+#+begin_fixture
+Внутренность неизвестного блока.
+#+end_fixture
+
+#+begin_src emacs-lisp
+(message "fixture")
+#+end_src

@@ -1,0 +1,17 @@
+#+TITLE: Формулы
+
+* Inline
+Греческая буква \(\alpha\) и сумма $a+b$.
+Экранированные доллары: \$20 и \$30.
+
+* Display
+\[
+\frac{a}{b} + \sqrt{x}
+\]
+
+$$\sum_{k=1}^{n} k = \frac{n(n+1)}{2}$$
+
+\begin{align}
+  x &= a+b \\
+  y &= a-b
+\end{align}

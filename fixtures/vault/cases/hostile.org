@@ -1,0 +1,12 @@
+#+TITLE: Недоверенные конструкции
+
+#+begin_export html
+<script type="text/plain">fixture-marker</script>
+<iframe title="Fixture" src="https://example.invalid/frame"></iframe>
+#+end_export
+
+[[javascript:void(0)][Нестандартная схема]]
+[[data:text/plain,fixture][Data URL]]
+[[file:../../outside-vault.org][Выход из корня]]
+[[file:/outside-vault.org][Абсолютный путь]]
+[[https://example.invalid/image.png]]

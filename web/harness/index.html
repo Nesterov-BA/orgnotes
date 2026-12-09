@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Org Notes Browser Harness</title>
+</head>
+<body>
+    <nav aria-label="Browser harness">
+        <label>Fixture
+            <select id="fixture">
+                <option value="sample">文法.org</option>
+                <option value="long">big.org</option>
+            </select>
+        </label>
+        <label>Mode
+            <select id="mode">
+                <option>Reading</option>
+                <option>Source</option>
+                <option>Live Preview</option>
+            </select>
+        </label>
+        <button id="snapshot">Snapshot</button>
+        <button id="resource">Resource</button>
+        <label><input id="delay" type="checkbox"> Delay response</label>
+        <button id="error">Read error</button>
+        <button id="conflict">Conflict</button>
+    </nav>
+    <main id="app"></main>
+    <script type="module" src="./browser.ts"></script>
+</body>
+</html>

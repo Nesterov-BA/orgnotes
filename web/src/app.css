@@ -1,0 +1,55 @@
+:root {
+    color-scheme: light dark;
+    font: 16px/1.5 system-ui, sans-serif;
+    background: #fbf8ff;
+    color: #1c1b20;
+}
+
+@media (prefers-color-scheme: dark) {
+    :root {
+        background: #16141b;
+        color: #e6e1e9;
+    }
+}
+
+body {
+    margin: 0;
+}
+
+main,
+nav {
+    max-width: 48rem;
+    margin: 0 auto;
+    padding: 1.25rem;
+}
+
+h1 {
+    margin: 0 0 1rem;
+    font-size: 1.6rem;
+}
+
+h2 {
+    font-size: 1.15rem;
+    overflow-wrap: anywhere;
+}
+
+pre,
+textarea {
+    box-sizing: border-box;
+    width: 100%;
+    font: 0.9rem/1.6 ui-monospace, monospace;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
+textarea {
+    min-height: 16rem;
+    padding: 0.75rem;
+}
+
+nav {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+}

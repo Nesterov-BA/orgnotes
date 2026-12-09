@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Org Notes</string>
+    <string name="frontend_stopped">The note view stopped.</string>
+    <string name="retry">Retry</string>
+</resources>

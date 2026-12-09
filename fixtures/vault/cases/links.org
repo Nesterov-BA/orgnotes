@@ -1,0 +1,12 @@
+* Заметки
+[[file:../Mathematics/Algebra/Groups.org::#group-definition][Определение]]
+[[file:../Русский язык/заметка с пробелами.org][Имя с пробелами]]
+[[file:missing.org][Несуществующая заметка]]
+[[https://example.invalid/reference][Внешняя ссылка]]
+
+* Изображения
+[[file:../assets/diagram.png]]
+[[file:../assets/photo.jpg]]
+[[file:../assets/sample.webp]]
+[[file:../assets/animation.gif]]
+[[file:../assets/missing.png]]

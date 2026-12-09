@@ -1,0 +1,3 @@
+# Encoding and newline variants are tested byte for byte.
+/fixtures/vault/** -text
+/fixtures/SHA256SUMS text eol=lf
