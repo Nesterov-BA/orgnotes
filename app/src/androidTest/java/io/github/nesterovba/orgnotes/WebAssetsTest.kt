@@ -1,18 +1,57 @@
 package io.github.nesterovba.orgnotes
 
+import android.net.Uri
 import android.os.SystemClock
 import android.webkit.WebView
 import androidx.lifecycle.Lifecycle
+import androidx.webkit.WebViewCompat
+import androidx.webkit.WebViewFeature
 import androidx.test.core.app.ActivityScenario
 import androidx.test.filters.SdkSuppress
 import io.github.nesterovba.orgnotes.ui.MainActivity
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.json.JSONObject
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 
 class WebAssetsTest {
+    @Test
+    fun p005_webMessageListenerRoundTripsUnicodeAtLocalOrigin() {
+        val origin = "https://appassets.androidplatform.net"
+        val request = "Org 😀 — Кириллица — 日本語\n"
+        val received = LinkedBlockingQueue<String>()
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            assertEquals("true", waitForJavaScript(scenario, "document.querySelector('h1') !== null"))
+            scenario.onActivity { activity ->
+                val web = activity.findViewById<WebView>(R.id.frontend_webview)
+                assertTrue(WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER))
+                WebViewCompat.addWebMessageListener(web, "orgNotesProbe", setOf(origin)) {
+                        _, message, sourceOrigin, isMainFrame, reply ->
+                    if (sourceOrigin == Uri.parse(origin) && isMainFrame) {
+                        received.offer(message.data.orEmpty())
+                        reply.postMessage(request)
+                    }
+                }
+                web.reload()
+            }
+            val quoted = JSONObject.quote(request)
+            assertEquals("true", waitForJavaScript(scenario, """
+                (() => {
+                    if (!window.orgNotesProbe || !document.querySelector("h1")) return false;
+                    if (!window.probeStarted) {
+                        window.probeStarted = true;
+                        window.orgNotesProbe.onmessage = event => window.probeReply = event.data;
+                        window.orgNotesProbe.postMessage($quoted);
+                    }
+                    return window.probeReply === $quoted;
+                })()
+            """.trimIndent()))
+            assertEquals(request, received.poll(2, TimeUnit.SECONDS))
+        }
+    }
+
     @Test
     @SdkSuppress(minSdkVersion = 29)
     fun keepsActivityRunningWhenRendererStops() {

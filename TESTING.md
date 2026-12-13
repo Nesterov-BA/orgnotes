@@ -85,6 +85,22 @@ adb devices
 
 `installDebug`/`connectedDebugAndroidTest` требуют запущенного AVD или подключённого устройства. Тесты автоматически собирают/устанавливают APK, ручное копирование не требуется. Для запуска через Studio — Run или Apply Changes (когда поддерживается). Для T-001 и T-003 запустить `./gradlew :app:connectedDebugAndroidTest` с запущенным AVD. Для отдельной проверки системного запуска выполнить `adb shell am start -W -n io.github.nesterovba.orgnotes/.ui.MainActivity` после `installDebug`.
 
+### P0-05: проверка реального SAF-провайдера на AVD
+
+`npm test` из `web/` проверяет распознавание формул Uniorg и их отрисовку KaTeX на fixtures. Android-тест WebView проверяет двустороннюю передачу Unicode на локальном origin. Это тестовые проверки, пользовательский интерфейс чтения и production bridge реализуются на этапе 2.
+
+На отдельном AVD с системным интерфейсом на английском выполнить из корня проекта:
+
+```bash
+folder="OrgNotes-P005-$(date +%s)"
+adb shell mkdir -p "/sdcard/Documents/$folder"
+adb push fixtures/vault/Inbox.org "/sdcard/Documents/$folder/Inbox.org"
+./gradlew :app:connectedDebugAndroidTest "-Pandroid.testInstrumentationRunnerArguments.safProbeFolder=$folder"
+adb exec-out cat "/sdcard/Documents/$folder/Inbox.org" | cmp fixtures/vault/Inbox.org -
+```
+
+Если подключено несколько устройств, задать `ANDROID_SERIAL` для выбранного AVD. Без параметра `safProbeFolder` выбор папки и проверка записи пропускаются. Тест использует системный диалог, проверяет authority и ID тестовой папки, пишет только в созданный им временный документ через `rwt`, читает результат и удаляет временный документ. Исходная копия остаётся доступной для проверки.
+
 ## 4. Структура и тестовые данные
 
 ```text

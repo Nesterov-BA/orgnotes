@@ -19,6 +19,8 @@
   "devDependencies": {
     "@playwright/test": "1.65.2",
     "typescript": "7.0.2",
+    "unified": "11.0.5",
+    "uniorg-parse": "3.2.2",
     "vite": "8.4.2",
     "vitest": "5.1.2"
   }
