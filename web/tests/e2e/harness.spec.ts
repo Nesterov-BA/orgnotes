@@ -41,3 +41,43 @@ test("T-002 reports fake host responses and drops responses from closed sessions
     await expect(page.locator("pre")).toContainText("* Раздел 400");
     await expect(status).toBeEmpty();
 });
+
+test("T-008 navigates nested fixtures with duplicate names and updates the selector", async ({ page }) => {
+    await page.goto("/");
+    const files = page.getByRole("complementary", { name: "Test files" });
+    await expect(files.locator("#files > details > summary")).toHaveText([
+        "assets", "cases", "Mathematics", "Русский язык", "日本語",
+    ]);
+    await expect(files.locator("[aria-current]")).toHaveText("文法.org");
+    await files.getByText("Mathematics", { exact: true }).click();
+    for (const [folder, title] of [["Algebra", "Основы теории групп"], ["Topology", "Топологические группы"]]) {
+        await files.getByText(folder, { exact: true }).click();
+        const branch = files.locator("details").filter({ has: page.locator("summary", { hasText: folder }) }).last();
+        await branch.getByRole("button", { name: "Groups.org" }).click();
+        await expect(page.getByRole("heading", { name: "Groups.org" })).toBeVisible();
+        await expect(page.locator("pre")).toContainText(title);
+        await expect(page.getByRole("combobox", { name: "Fixture" })).toHaveValue(`Mathematics/${folder}/Groups.org`);
+    }
+    await files.getByText("Mathematics", { exact: true }).click();
+    await expect(files.getByText("Algebra")).toBeHidden();
+    await page.getByRole("combobox", { name: "Fixture" }).selectOption("long");
+    await expect(files.locator("[aria-current]")).toHaveText("big.org");
+    await expect(files.getByRole("button", { name: "big.org" })).toBeVisible();
+    await expect(files.getByRole("button", { name: /invalid-utf8/ })).toBeDisabled();
+    await files.getByRole("button", { name: "hostile.org" }).click();
+    await expect(page.locator("pre")).toContainText("fixture-marker");
+    await expect(page.locator("main iframe, main script")).toHaveCount(0);
+});
+
+test("T-008 keeps Unicode filenames and empty notes accessible on a phone", async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 740 });
+    await page.goto("/");
+    await page.getByText("Русский язык", { exact: true }).click();
+    const name = "заметка с пробелами.org";
+    await page.getByRole("button", { name }).click();
+    await expect(page.getByRole("heading", { name })).toBeVisible();
+    await page.getByRole("button", { name: "Empty.org" }).click();
+    await expect(page.getByRole("heading", { name: "Empty.org" })).toBeVisible();
+    await expect(page.locator("pre")).toBeEmpty();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+});

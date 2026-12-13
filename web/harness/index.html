@@ -8,10 +8,7 @@
 <body>
     <nav aria-label="Browser harness">
         <label>Fixture
-            <select id="fixture">
-                <option value="sample">文法.org</option>
-                <option value="long">big.org</option>
-            </select>
+            <select id="fixture"></select>
         </label>
         <label>Mode
             <select id="mode">
@@ -26,7 +23,13 @@
         <button id="error">Read error</button>
         <button id="conflict">Conflict</button>
     </nav>
-    <main id="app"></main>
+    <div class="workspace">
+        <aside aria-label="Test files">
+            <h2>fixtures/vault</h2>
+            <div id="files"></div>
+        </aside>
+        <main id="app"></main>
+    </div>
     <script type="module" src="./browser.ts"></script>
 </body>
 </html>

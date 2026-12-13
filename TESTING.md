@@ -48,7 +48,7 @@ QT_QPA_PLATFORM=xcb "$HOME/Android/Sdk/emulator/emulator" -avd YOUR_AVD
 - Vite dev server слушает loopback (`127.0.0.1`), не публикуется в LAN по умолчанию. Запуск из `web/`: `npm ci`, затем `npm run dev` и открыть `http://127.0.0.1:5173/`. Vite перенаправит на `/harness/`. CSS HMR сохраняет введённый текст. HMR общего TypeScript-модуля пересоздаёт представление и открывает fixture заново. При изменении точки входа Vite может перезагрузить страницу.
 - Browser harness использует те же reader/editor/live-preview модули и типы протокола, что Android WebView. Не писать отдельную реализацию рендеринга для тестов.
 - Ввести интерфейс host transport: production Android transport и browser fake transport; разделять в entry point/build config. Fake имитирует открытие документа, передачу снимков, ответы на запросы ресурсов, ошибки, конфликт, смену сессии, задержанные ответы. Не разрешать доступ к реальным пользовательским файлам через dev server.
-- Fixtures доступны через контролируемый тестовый загрузчик, не произвольное чтение файлов хоста. Имитировать телефоны и планшеты через viewport, светлую/тёмную темы, длинные документы. Простой переключатель заметок и режимов допустим в harness, но не дублировать Compose-оболочку.
+- Fixtures доступны через контролируемый тестовый загрузчик, не произвольное чтение файлов хоста. Имитировать телефоны и планшеты через viewport, светлую/тёмную темы, длинные документы. Для навигации по тестовым заметкам в harness используется дерево fixtures с обычными HTML-элементами. Выбор папки SAF и проверка прав остаются в Compose.
 - Изменения TS/CSS тестируются в браузере без Gradle. Для настоящего WebView Android Studio собирает и устанавливает debug-приложение автоматически; обычный Apply Changes не гарантирует обновления web assets. Пересобрать и развернуть, если изменился bundle. Debug WebView можно инспектировать через `chrome://inspect/#devices`, включать remote debugging только в debug build.
 - Не добавлять сетевую загрузку dev server в production. В MVP не нужен отдельный режим сетевого hot reload внутри Android: браузер достаточно быстр, а интеграция проверяется установленной сборкой.
 - Compose Preview для дерева, диалогов и состояния ошибок: передавать sample state, без SAF и реального WebView.
@@ -72,7 +72,7 @@ npm run test:e2e
 npm run test:e2e:ui
 ```
 
-`npm test` запускает Vitest один раз, `npm run test:watch` повторяет тесты при изменениях. На CachyOS можно использовать проверенный системный Chromium через `PLAYWRIGHT_CHROMIUM_EXECUTABLE=/usr/bin/chromium npm run test:e2e`. Playwright запускает Vite на loopback и проверяет T-002. Для проверки HMR открыть тестовую заметку и изменить CSS и общий TypeScript-модуль в отдельной копии `web/`, затем проверить обновление интерфейса в открытой вкладке.
+`npm test` запускает Vitest один раз, `npm run test:watch` повторяет тесты при изменениях. На CachyOS можно использовать проверенный системный Chromium через `PLAYWRIGHT_CHROMIUM_EXECUTABLE=/usr/bin/chromium npm run test:e2e`. Playwright запускает Vite на loopback и проверяет T-002 и браузерную часть T-008. Для проверки HMR открыть тестовую заметку и изменить CSS и общий TypeScript-модуль в отдельной копии `web/`, затем проверить обновление интерфейса в открытой вкладке.
 
 
 ```bash
@@ -100,6 +100,53 @@ adb exec-out cat "/sdcard/Documents/$folder/Inbox.org" | cmp fixtures/vault/Inbo
 ```
 
 Если подключено несколько устройств, задать `ANDROID_SERIAL` для выбранного AVD. Без параметра `safProbeFolder` выбор папки и проверка записи пропускаются. Тест использует системный диалог, проверяет authority и ID тестовой папки, пишет только в созданный им временный документ через `rwt`, читает результат и удаляет временный документ. Исходная копия остаётся доступной для проверки.
+
+### P1-01: выбор и восстановление папки
+
+T-006 запускается на отдельном англоязычном AVD с чистой установкой приложения. Без аргумента `safSelectionFolder` тест пропускается. Для одновременного запуска T-005 и T-006 передать оба параметра с разными тестовыми папками.
+
+```bash
+folder="OrgNotes-P101-$(date +%s)"
+adb shell mkdir -p "/sdcard/Documents/$folder"
+adb push fixtures/vault/Inbox.org "/sdcard/Documents/$folder/Inbox.org"
+./gradlew :app:connectedDebugAndroidTest "-Pandroid.testInstrumentationRunnerArguments.safSelectionFolder=$folder"
+adb exec-out cat "/sdcard/Documents/$folder/Inbox.org" | cmp fixtures/vault/Inbox.org -
+```
+
+Тест нажимает кнопку приложения. ActivityMonitor задаёт начальную папку для DocumentsUI и один раз возвращает `RESULT_CANCELED` при попытке смены папки. При выборе и повторном выборе разрешения выдаёт система. После нового запуска Activity тест снимает сначала разрешение записи, затем чтения и проверяет интерфейс при возврате на экран.
+
+Для отдельной проверки холодного запуска установить debug APK на тестовый AVD, выбрать папку, дождаться её имени на экране и выполнить команды ниже. Должны появиться имя и права ранее выбранной папки без открытия диалога.
+
+```bash
+adb shell am force-stop io.github.nesterovba.orgnotes
+adb shell am start -W -n io.github.nesterovba.orgnotes/.ui.MainActivity
+```
+
+### P1-02: чтение через репозиторий документов
+
+JVM-часть T-007 запускается через `./gradlew :app:testDebugUnitTest`. Она проверяет строгий UTF-8, BOM, окончания строк, SHA-256, превышение лимита размера и обработку ошибок. Для проверки настоящего SAF на англоязычном AVD из корня проекта выполнить команды ниже.
+
+```bash
+folder="OrgNotes-P102-$(date +%s)"
+adb shell mkdir "/sdcard/Documents/$folder"
+adb push fixtures/vault "/sdcard/Documents/$folder/"
+adb shell mkdir "/sdcard/Documents/$folder/vault/EmptyFolder"
+./gradlew :app:connectedDebugAndroidTest "-Pandroid.testInstrumentationRunnerArguments.safRepositoryFolder=$folder"
+copy=$(mktemp -d)
+adb pull "/sdcard/Documents/$folder/vault" "$copy/"
+manifest="$PWD/fixtures/SHA256SUMS"
+(cd "$copy" && sha256sum --check "$manifest")
+```
+
+Без `safRepositoryFolder` инструментальная часть T-007 пропускается. Тест выбирает вложенную папку `vault` через DocumentsUI и рекурсивно вызывает `listChildren`. Он проверяет пустой каталог, одинаковые имена в разных папках, реальные имена и типы, Unicode, чтение через URI и отказ при обращении к другому дереву. Для полного прогона передать также `safProbeFolder` и `safSelectionFolder` из предыдущих сценариев.
+
+### P1-03: дерево файлов
+
+В браузере открыть `http://127.0.0.1:5173/` после `npm run dev` из `web/`. Панель `fixtures/vault` расположена слева, на узком экране — над заметкой. Раскрыть `Mathematics` и открыть по очереди `Algebra/Groups.org` и `Topology/Groups.org`. Текст и путь в списке Fixture должны измениться. В режиме Source правки временные, выбор другой заметки загружает исходный текст из набора. Автоматическая проверка — `npm run test:e2e`.
+
+`./gradlew :app:testDebugUnitTest` запускает T-008 и T-009 в `FileTreeTest`. Сценарии проверяют сортировку, фильтрацию без удаления, восстановление вложенных веток, ленивую загрузку, кеширование и повтор запроса после ошибки.
+
+На отдельном англоязычном AVD с чистой установкой выполнить команды из P1-02. Аргумент `safRepositoryFolder` также включает Android-часть T-008. Тест выбирает `vault` через интерфейс приложения, проверяет порядок папок, раскрывает `Mathematics/Algebra` и `日本語`, сверяет имена `Groups.org` и `文法.org`. После закрытия и нового запуска Activity обе ветки должны раскрыться автоматически. Для ручной проверки холодного запуска повторить сценарий P1-01, предварительно раскрыв ветки.
 
 ## 4. Структура и тестовые данные
 
@@ -139,7 +186,7 @@ fixtures/vault/
   cases/big.org
 ```
 
-`Groups.org` должен иметь `#+TITLE`, отличный от имени; одноимённые документы в разных папках. Добавить валидные и битые ссылки, вложенные списки, Org tables, src blocks, properties/drawers, comments, Unicode (включая emoji/surrogate pairs), TeX inline/display и экранированные доллары. `hostile.org`: безвредные тестовые payload для XSS, javascript/data URL, traversal, remote image; тест проверяет отсутствие исполнения/запросов. Не использовать реальные личные заметки. Для записи каждый тест создаёт изолированную копию; бинарные fixtures защитить от нормализации Git (например, соответствующим `.gitattributes`); оригиналы сравнивать по SHA-256. Обычные fixtures хранятся в Git. `python fixtures/generate_big.py` детерминированно пересоздаёт `big.org`. Для проверки хешей на Linux выполнить `(cd fixtures && sha256sum --check SHA256SUMS)`. При намеренном изменении fixtures обновить соответствующие строки манифеста. В браузерном режиме доступны `文法.org` и `big.org` из общего набора.
+`Groups.org` должен иметь `#+TITLE`, отличный от имени; одноимённые документы в разных папках. Добавить валидные и битые ссылки, вложенные списки, Org tables, src blocks, properties/drawers, comments, Unicode (включая emoji/surrogate pairs), TeX inline/display и экранированные доллары. `hostile.org`: безвредные тестовые payload для XSS, javascript/data URL, traversal, remote image; тест проверяет отсутствие исполнения/запросов. Не использовать реальные личные заметки. Для записи каждый тест создаёт изолированную копию; бинарные fixtures защитить от нормализации Git (например, соответствующим `.gitattributes`); оригиналы сравнивать по SHA-256. Обычные fixtures хранятся в Git. `python fixtures/generate_big.py` детерминированно пересоздаёт `big.org`. Для проверки хешей на Linux выполнить `(cd fixtures && sha256sum --check SHA256SUMS)`. При намеренном изменении fixtures обновить соответствующие строки манифеста. В браузерном режиме доступны все 16 корректных UTF-8 заметок из манифеста. Файл `invalid-utf8.org` виден, но отключён. В папке `assets` нет заметок.
 
 ## 5. Каталог обязательных тестов
 
@@ -156,7 +203,7 @@ ID стабильны. В таблицах указаны целевые уро�
 | T-005 | P0-05 | A+M/P0 | Spike: реальный локальный SAF-провайдер читает и корректно усекает копию файла; ошибки и ограничения записаны |
 | T-006 | P1-01 | A/P0 | Выбор папки, cancel, read/write flags, повторный запуск с grant, отзыв прав и повторный выбор |
 | T-007 | P1-02 | U-K+A/P0 | Рекурсивное перечисление, пустой каталог, одинаковые имена в разных папках, UTF-8, URI не трактуются как File |
-| T-008 | P1-03 | U-K+A/P0 | Сортировка/раскрытие, настоящие имена с расширением и Unicode, `#+TITLE` не заменяет имя |
+| T-008 | P1-03 | U-K+A+B/P0 | Сортировка/раскрытие, настоящие имена с расширением и Unicode, `#+TITLE` не заменяет имя |
 | T-009 | P1-03 | U-K/P1 | Служебные каталоги Syncthing и временные файлы скрыты, но не удалены; дерево лениво загружает детей |
 | T-010 | P1-04 | U-K+A/P0 | Открытие пустой/обычной заметки и быстрый переход A→B; поздний ответ A не подменяет B, SHA-256 неизменен |
 | T-011 | P1-05 | U-K+A/P0 | Внешние create/rename/delete при refresh и resume; выбранный удалённый документ обрабатывается без падения |

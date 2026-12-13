@@ -1,11 +1,17 @@
 import { mountApp } from "../src/app";
 import type { HostMessage, HostTransport, Mode } from "../src/transport";
-import sample from "../../fixtures/vault/日本語/文法.org?raw";
-import big from "../../fixtures/vault/cases/big.org?raw";
+import { loadFiles, mountFiles } from "./files";
+import "./browser.css";
 
 const fixture = document.querySelector<HTMLSelectElement>("#fixture")!;
 const mode = document.querySelector<HTMLSelectElement>("#mode")!;
 const delayed = document.querySelector<HTMLInputElement>("#delay")!;
+const tree = document.querySelector<HTMLElement>("#files")!;
+const fixtures = await loadFiles().catch(error => {
+    tree.textContent = "Could not load fixtures. Check the Vite log.";
+    throw error;
+});
+const files = mountFiles(fixtures, fixture, tree);
 let receive: (message: HostMessage) => void;
 let sequence = 0;
 let sessionId = "";
@@ -14,13 +20,7 @@ let requestNumber = 0;
 function openFixture(): void {
     sessionId = String(++sequence);
     mode.selectedIndex = 0;
-    const long = fixture.value === "long";
-    receive({
-        type: "openDocument",
-        sessionId,
-        name: long ? "big.org" : "文法.org",
-        text: long ? big : sample,
-    });
+    receive({ type: "openDocument", sessionId, ...files.current() });
 }
 
 const transport: HostTransport = {
@@ -38,7 +38,7 @@ const transport: HostTransport = {
             text: message.type === "snapshot"
                 ? `Snapshot ${message.requestId}: ${message.text}`
                 : message.path === "文法.org"
-                    ? `Resource 文法.org: ${sample.length} characters`
+                    ? `Resource 文法.org: ${files.notes.get("sample")!.text.length} characters`
                     : "Resource unavailable",
         };
         if (delayed.checked) window.setTimeout(() => receive(reply), 250);

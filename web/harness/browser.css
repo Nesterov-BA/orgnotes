@@ -1,0 +1,123 @@
+:root {
+    --line: #ded8e6;
+    --panel: #f3eff8;
+    --accent: #62469a;
+    --active: #e8defc;
+}
+
+@media (prefers-color-scheme: dark) {
+    :root {
+        --line: #48454f;
+        --panel: #211f27;
+        --accent: #d3baff;
+        --active: #46375e;
+    }
+}
+
+nav {
+    max-width: none;
+    padding: .8rem 1.25rem;
+    border-bottom: 1px solid var(--line);
+    font-size: .9rem;
+}
+
+button, select {
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+}
+
+nav button, select {
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: .45rem;
+    padding: .35rem .55rem;
+}
+
+#fixture {
+    width: min(17rem, 65vw);
+}
+
+.workspace {
+    display: grid;
+    grid-template-columns: minmax(16rem, 21rem) minmax(0, 1fr);
+    min-height: calc(100dvh - 4rem);
+}
+
+aside {
+    padding: 1rem;
+    background: var(--panel);
+    border-inline-end: 1px solid var(--line);
+    overflow-wrap: anywhere;
+}
+
+aside h2 {
+    margin: .25rem .55rem .75rem;
+    font: 600 .95rem ui-monospace, monospace;
+}
+
+summary, aside button, aside small {
+    display: block;
+    text-align: start;
+    box-sizing: border-box;
+    background: transparent;
+    border: 0;
+    border-radius: .5rem;
+    width: 100%;
+    padding: .48rem .6rem;
+}
+
+summary {
+    cursor: pointer;
+    display: list-item;
+    font-weight: 550;
+}
+
+summary::marker {
+    color: var(--accent);
+}
+
+details {
+    margin-inline-start: 1rem;
+    border-inline-start: 1px solid var(--line);
+}
+
+#files > details {
+    margin: 0;
+    border: 0;
+}
+
+details > :is(button, small) {
+    padding-inline-start: 1.75rem;
+}
+
+aside button:disabled {
+    opacity: .65;
+    cursor: default;
+}
+
+button:enabled:hover, summary:hover, [aria-current] {
+    background: var(--active);
+    color: var(--accent);
+}
+
+[aria-current] {
+    font-weight: 600;
+}
+
+main {
+    box-sizing: border-box;
+    width: 100%;
+    padding: clamp(1.25rem, 4vw, 3.5rem);
+    overflow-wrap: anywhere;
+}
+
+@media (max-width: 46rem) {
+    .workspace { display: block; }
+    aside {
+        max-height: 36dvh;
+        overflow: auto;
+        border-inline-end: none;
+        border-bottom: 1px solid var(--line);
+    }
+}

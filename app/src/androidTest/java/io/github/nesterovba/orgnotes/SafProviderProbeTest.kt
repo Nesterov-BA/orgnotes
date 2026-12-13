@@ -4,14 +4,17 @@ import android.app.Activity
 import android.content.ContentResolver
 import android.content.Intent
 import android.net.Uri
-import android.os.SystemClock
 import android.provider.DocumentsContract
-import android.view.accessibility.AccessibilityNodeInfo
 import androidx.activity.result.ActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.test.core.app.ActivityScenario
 import androidx.test.platform.app.InstrumentationRegistry
+import io.github.nesterovba.orgnotes.data.DocumentEntry
+import io.github.nesterovba.orgnotes.data.DocumentRepository
+import io.github.nesterovba.orgnotes.data.DocumentResult
+import io.github.nesterovba.orgnotes.data.LineEndings
 import io.github.nesterovba.orgnotes.ui.MainActivity
+import kotlinx.coroutines.runBlocking
 import java.util.UUID
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
@@ -28,7 +31,68 @@ class SafProviderProbeTest {
         val folder = InstrumentationRegistry.getArguments().getString("safProbeFolder").orEmpty()
         assumeTrue("Set safProbeFolder to run the real local provider probe", folder.isNotEmpty())
         require(folder.matches(Regex("OrgNotes-P005-[A-Za-z0-9-]+")))
-        val documentId = "primary:Documents/$folder"
+        withTestTree("primary:Documents/$folder") { resolver, tree ->
+            val id = DocumentsContract.getTreeDocumentId(tree)
+            val root = DocumentsContract.buildDocumentUriUsingTree(tree, id)
+            checkTruncation(resolver, root, findInbox(resolver, tree, id))
+        }
+    }
+
+    @Test
+    fun t007_listsNestedDocumentsAndReadsUtf8ThroughSaf() {
+        val folder = InstrumentationRegistry.getArguments().getString("safRepositoryFolder").orEmpty()
+        assumeTrue("Set safRepositoryFolder to run T-007", folder.isNotEmpty())
+        require(folder.matches(Regex("OrgNotes-P102-[A-Za-z0-9-]+")))
+        withTestTree("primary:Documents/$folder/vault") { resolver, tree ->
+            runBlocking {
+                val repo = DocumentRepository(resolver, tree)
+                val entries = mutableMapOf<String, DocumentEntry>()
+                suspend fun visit(parent: Uri?, prefix: String) {
+                    val children = repo.listChildren(parent).success()
+                    if (prefix == "EmptyFolder/") assertTrue(children.isEmpty())
+                    for (child in children) {
+                        val path = prefix + child.name
+                        check(entries.put(path, child) == null)
+                        assertEquals("content", child.uri.scheme)
+                        assertEquals(tree.authority, child.uri.authority)
+                        assertEquals(DocumentsContract.getTreeDocumentId(tree), DocumentsContract.getTreeDocumentId(child.uri))
+                        if (child.isDirectory) visit(child.uri, "$path/")
+                    }
+                }
+                visit(null, "")
+                assertTrue(entries.getValue("EmptyFolder").isDirectory)
+                assertEquals(21, entries.values.count { !it.isDirectory })
+                assertEquals("image/png", entries.getValue("assets/diagram.png").mimeType)
+                assertTrue(entries.containsKey("Русский язык/заметка с пробелами.org"))
+
+                suspend fun read(path: String) = repo.read(entries.getValue(path).uri).success()
+                val algebra = read("Mathematics/Algebra/Groups.org")
+                val topology = read("Mathematics/Topology/Groups.org")
+                assertTrue(algebra.text.startsWith("#+TITLE: Основы теории групп"))
+                assertTrue(topology.text.startsWith("#+TITLE: Топологические группы"))
+                assertEquals("", read("Empty.org").text)
+                assertTrue(read("日本語/文法.org").text.contains("λ, 😀, 𠮷"))
+                val bom = read("cases/utf8-bom-crlf.org")
+                assertTrue(bom.hasUtf8Bom)
+                assertEquals(LineEndings.CRLF, bom.lineEndings)
+                assertEquals("c558a3f8b59cf7f84dbe377a7667e1623a8e753b1d6477294ea3b84409cc4aac", bom.sha256)
+                assertEquals(LineEndings.MIXED, read("cases/mixed-eol.org").lineEndings)
+                assertEquals(DocumentResult.Error.INVALID_UTF8, repo.read(entries.getValue("cases/invalid-utf8.org").uri))
+
+                val other = DocumentsContract.buildTreeDocumentUri(tree.authority, "other")
+                val foreign = DocumentsContract.buildDocumentUriUsingTree(other, "other")
+                assertEquals(DocumentResult.Error.PERMISSION, repo.read(foreign))
+                assertEquals(DocumentResult.Error.PERMISSION, repo.listChildren(foreign))
+            }
+        }
+    }
+
+    private fun <T> DocumentResult<T>.success(): T {
+        check(this is DocumentResult.Success) { "Unexpected result: $this" }
+        return value
+    }
+
+    private fun withTestTree(documentId: String, test: (ContentResolver, Uri) -> Unit) {
         val provider = "com.android.externalstorage.documents"
         val initialUri = DocumentsContract.buildDocumentUri(provider, documentId)
         val results = LinkedBlockingQueue<ActivityResult>()
@@ -43,8 +107,8 @@ class SafProviderProbeTest {
                     putExtra(DocumentsContract.EXTRA_INITIAL_URI, initialUri)
                 })
             }
-            clickPickerButton("Use this folder")
-            clickPickerButton("Allow")
+            clickLabel("Use this folder")
+            clickLabel("Allow")
             val result = checkNotNull(results.poll(15, TimeUnit.SECONDS)) { "No folder picker result" }
             assertEquals(Activity.RESULT_OK, result.resultCode)
             val data = checkNotNull(result.data)
@@ -58,9 +122,7 @@ class SafProviderProbeTest {
             resolver.takePersistableUriPermission(tree, access)
             try {
                 assertTrue(resolver.persistedUriPermissions.any { it.uri == tree && it.isReadPermission && it.isWritePermission })
-                val root = DocumentsContract.buildDocumentUriUsingTree(tree, documentId)
-                val original = findInbox(resolver, tree, documentId)
-                checkTruncation(resolver, root, original)
+                test(resolver, tree)
             } finally {
                 resolver.releasePersistableUriPermission(tree, access)
             }
@@ -107,20 +169,5 @@ class SafProviderProbeTest {
 
     private fun write(resolver: ContentResolver, uri: Uri, bytes: ByteArray) {
         checkNotNull(resolver.openOutputStream(uri, "rwt")).use { it.write(bytes) }
-    }
-
-    private fun clickPickerButton(label: String) {
-        val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
-        val deadline = SystemClock.elapsedRealtime() + 15_000
-        while (SystemClock.elapsedRealtime() < deadline) {
-            val matches = automation.rootInActiveWindow?.findAccessibilityNodeInfosByText(label).orEmpty()
-            for (node in matches) {
-                if (node.text?.toString()?.equals(label, ignoreCase = true) != true) continue
-                val button = if (node.isClickable) node else node.parent
-                if (button?.isEnabled == true && button.performAction(AccessibilityNodeInfo.ACTION_CLICK)) return
-            }
-            SystemClock.sleep(200)
-        }
-        error("Could not click DocumentsUI button: $label")
     }
 }

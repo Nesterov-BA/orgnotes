@@ -1,60 +1,130 @@
 package io.github.nesterovba.orgnotes.ui
 
+import android.app.Activity
+import android.content.ActivityNotFoundException
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.viewModels
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.nesterovba.orgnotes.R
+import io.github.nesterovba.orgnotes.data.FolderState
+import io.github.nesterovba.orgnotes.session.FolderViewModel
 import io.github.nesterovba.orgnotes.web.createFrontendWebView
 
 class MainActivity : ComponentActivity() {
+    private val folders by viewModels<FolderViewModel>()
+    private val picker = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        if (result.resultCode == Activity.RESULT_OK) {
+            folders.select(result.data?.data, result.data?.flags ?: 0)
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        folders.refresh()
+    }
+
+    private fun chooseFolder() {
+        try {
+            picker.launch(Intent(Intent.ACTION_OPEN_DOCUMENT_TREE))
+        } catch (e: ActivityNotFoundException) {
+            folders.pickerUnavailable()
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
-            var rendererGone by remember { mutableStateOf(false) }
+            val state by folders.state.collectAsStateWithLifecycle()
             val colors = if (isSystemInDarkTheme()) darkColorScheme() else lightColorScheme()
             MaterialTheme(colorScheme = colors) {
                 Surface(modifier = Modifier.fillMaxSize()) {
-                    if (rendererGone) {
-                        Column(
-                            modifier = Modifier.fillMaxSize().safeDrawingPadding(),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.Center,
-                        ) {
-                            Text(stringResource(R.string.frontend_stopped))
-                            Button(onClick = { rendererGone = false }) {
-                                Text(stringResource(R.string.retry))
-                            }
+                    Column(Modifier.safeDrawingPadding()) {
+                        Frontend()
+                        FolderTree(state, folders::toggle, folders::retry) {
+                            FolderPanel(state.folder, ::chooseFolder, folders::refresh)
                         }
-                    } else {
-                        AndroidView(
-                            factory = { context -> createFrontendWebView(context) { rendererGone = true } },
-                            modifier = Modifier.fillMaxSize().safeDrawingPadding(),
-                            onRelease = { it.destroy() },
-                        )
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun Frontend() {
+    var rendererGone by remember { mutableStateOf(false) }
+    if (rendererGone) {
+        Text(stringResource(R.string.frontend_stopped))
+        Button(onClick = { rendererGone = false }) {
+            Text(stringResource(R.string.retry))
+        }
+    } else {
+        AndroidView(
+            factory = { context -> createFrontendWebView(context) { rendererGone = true } },
+            modifier = Modifier.fillMaxWidth().height(96.dp),
+            onRelease = { it.destroy() },
+        )
+    }
+}
+
+@Composable
+private fun FolderPanel(state: FolderState, choose: () -> Unit, retry: () -> Unit) {
+    Column(Modifier.padding(horizontal = 20.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        when (state) {
+            FolderState.Checking -> Text(stringResource(R.string.checking_folder))
+            FolderState.Empty -> Text(stringResource(R.string.folder_prompt))
+            is FolderState.Open -> {
+                Text(state.name, style = MaterialTheme.typography.titleMedium)
+                val accessLabel = if (state.writeGranted) R.string.folder_access else R.string.folder_read_only
+                Text(stringResource(accessLabel), style = MaterialTheme.typography.bodySmall)
+            }
+            is FolderState.Error -> {
+                val message = when (state) {
+                    FolderState.Error.PERMISSION -> R.string.folder_permission_error
+                    FolderState.Error.UNAVAILABLE -> R.string.folder_unavailable
+                    FolderState.Error.SETTINGS -> R.string.folder_settings_error
+                    FolderState.Error.PICKER -> R.string.picker_unavailable
+                }
+                Text(stringResource(message), color = MaterialTheme.colorScheme.error)
+            }
+        }
+        if (state != FolderState.Checking) {
+            Button(onClick = choose) {
+                Text(stringResource(if (state is FolderState.Open) R.string.change_folder else R.string.choose_folder))
+            }
+        }
+        if (state is FolderState.Error) {
+            TextButton(onClick = retry) { Text(stringResource(R.string.retry)) }
         }
     }
 }

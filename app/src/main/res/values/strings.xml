@@ -3,4 +3,20 @@
     <string name="app_name">Org Notes</string>
     <string name="frontend_stopped">The note view stopped.</string>
     <string name="retry">Retry</string>
+    <string name="folder_prompt">Choose the folder that contains your Org notes.</string>
+    <string name="checking_folder">Checking folder access…</string>
+    <string name="choose_folder">Choose folder</string>
+    <string name="change_folder">Change folder</string>
+    <string name="folder_access">Read and write access granted</string>
+    <string name="folder_read_only">Read-only access granted</string>
+    <string name="folder_permission_error">Folder access could not be retained. Choose the folder again.</string>
+    <string name="folder_unavailable">Cannot open this folder. Retry or choose another folder.</string>
+    <string name="folder_settings_error">Cannot load or save your folder selection.</string>
+    <string name="picker_unavailable">The system folder picker is unavailable.</string>
+    <string name="expanded">Expanded</string>
+    <string name="collapsed">Collapsed</string>
+    <string name="loading_folder">Loading folder…</string>
+    <string name="empty_folder">No folders or Org notes</string>
+    <string name="list_error">Cannot list this folder.</string>
+    <string name="expansion_error">Could not save which folders are open.</string>
 </resources>
