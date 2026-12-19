@@ -34,3 +34,25 @@ private fun AccessibilityNodeInfo.descendants(): Sequence<AccessibilityNodeInfo>
 internal fun visibleLabels(): List<String> =
     InstrumentationRegistry.getInstrumentation().uiAutomation.rootInActiveWindow
         ?.descendants()?.mapNotNull { it.text?.toString() }?.toList().orEmpty()
+
+internal fun awaitCollapsedBranch(parent: String, child: String) {
+    val deadline = SystemClock.elapsedRealtime() + 15_000
+    while (SystemClock.elapsedRealtime() < deadline) {
+        val labels = visibleLabels()
+        if (parent in labels && child !in labels) return
+        SystemClock.sleep(150)
+    }
+    error("Expected $parent to be visible with $child hidden")
+}
+
+internal fun scrollToLabel(label: String) {
+    val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
+    val deadline = SystemClock.elapsedRealtime() + 15_000
+    while (SystemClock.elapsedRealtime() < deadline) {
+        val nodes = automation.rootInActiveWindow?.descendants()?.toList().orEmpty()
+        if (nodes.any { it.text?.toString() == label && it.isVisibleToUser }) return
+        nodes.lastOrNull { it.isScrollable }?.performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD)
+        SystemClock.sleep(150)
+    }
+    error("Could not scroll to $label")
+}

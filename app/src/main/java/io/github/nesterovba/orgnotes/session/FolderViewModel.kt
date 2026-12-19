@@ -27,6 +27,8 @@ internal class FolderViewModel(application: Application) : AndroidViewModel(appl
     private val access = FolderAccess(application)
     private val current = MutableStateFlow(FolderScreenState(FolderState.Empty))
     val state = current.asStateFlow()
+    private val reader = NoteReader(viewModelScope)
+    val note = reader.state
     private var tree = FileTree(emptySet())
     private val pending = mutableMapOf<String?, Job>()
 
@@ -34,21 +36,46 @@ internal class FolderViewModel(application: Application) : AndroidViewModel(appl
         if (current.value.folder != FolderState.Checking) update { access.restore() }
     }
 
-    fun select(uri: Uri?, flags: Int) = update { access.select(uri, flags) }
+    fun openNote(entry: TreeEntry) {
+        val folder = current.value.folder as? FolderState.Open ?: return
+        val repository = DocumentRepository(getApplication<Application>().contentResolver, folder.uri)
+        reader.open(entry) {
+            val uri = entry.id.toUri()
+            val result = repository.read(uri)
+            // Some SAF providers wrap a missing file in a generic provider error.
+            if (result != DocumentResult.Error.PROVIDER) return@open result
+            val children = repository.listChildren(entry.parentId?.toUri())
+            if (children is DocumentResult.Success && children.value.none { it.uri == uri }) {
+                DocumentResult.Error.NOT_FOUND
+            } else result
+        }
+    }
+
+    fun closeNote() = reader.close()
+
+    fun select(uri: Uri?, flags: Int) {
+        closeNote()
+        update { access.select(uri, flags) }
+    }
 
     fun pickerUnavailable() {
+        closeNote()
         current.value = FolderScreenState(FolderState.Error.PICKER)
     }
 
     private fun update(operation: suspend () -> FolderState) {
+        val previousRoot = (current.value.folder as? FolderState.Open)?.uri
         pending.values.forEach { it.cancel() }
         pending.clear()
         current.value = FolderScreenState(FolderState.Checking)
         viewModelScope.launch {
             val folder = operation()
+            if (folder !is FolderState.Open || folder.uri != previousRoot) closeNote()
             current.value = FolderScreenState(folder)
             if (folder is FolderState.Open) {
-                tree = FileTree(folder.expanded)
+                note.value?.entry?.let(::openNote)
+                // The latest expansion may still be queued for persistence.
+                if (folder.uri == previousRoot) tree.refresh() else tree = FileTree(folder.expanded)
                 showTree()
             }
         }
@@ -89,12 +116,16 @@ internal class FolderViewModel(application: Application) : AndroidViewModel(appl
                     when (val children = repo.listChildren(row.parent?.toUri())) {
                         is DocumentResult.Error -> children
                         is DocumentResult.Success -> DocumentResult.Success(visibleEntries(children.value.map {
-                            TreeEntry(it.uri.toString(), it.name, it.isDirectory)
+                            TreeEntry(it.uri.toString(), it.name, it.isDirectory, row.parent)
                         }))
                     }
                 }
                 pending.remove(row.parent)
                 tree.loaded(row.parent, result)
+                val selected = note.value
+                if (selected != null && result is DocumentResult.Success) {
+                    result.value.firstOrNull { it.id == selected.entry.id }?.let(reader::updateEntry)
+                }
                 showTree()
             }
         }

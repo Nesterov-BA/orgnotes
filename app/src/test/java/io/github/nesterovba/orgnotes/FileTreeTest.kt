@@ -79,4 +79,26 @@ class FileTreeTest {
         assertEquals(TreeRow.Status(algebra.id, 1, TreeRow.Kind.EMPTY), tree.rows()[1])
         assertEquals(emptyList<String>(), requests())
     }
+
+    @Test
+    fun t011_refreshDropsCachedChildrenAndKeepsExpandedBranches() {
+        val tree = FileTree(setOf(math.id))
+        tree.loaded(null, DocumentResult.Success(listOf(math)))
+        tree.loaded(math.id, DocumentResult.Success(listOf(groups)))
+        tree.loaded(algebra.id, DocumentResult.Success(listOf(groups)))
+
+        tree.refresh()
+        assertEquals(listOf(TreeRow.Status(null, 0, TreeRow.Kind.LOADING)), tree.rows())
+        tree.loaded(null, DocumentResult.Success(listOf(math, algebra)))
+        assertEquals(TreeRow.Status(math.id, 1, TreeRow.Kind.LOADING), tree.rows()[1])
+        val renamed = groups.copy(name = "Renamed.org")
+        tree.loaded(math.id, DocumentResult.Success(listOf(renamed)))
+        assertEquals(TreeRow.Item(renamed, 1, false), tree.rows()[1])
+        tree.toggle(algebra.id)
+        assertEquals(TreeRow.Status(algebra.id, 1, TreeRow.Kind.LOADING), tree.rows().last())
+
+        tree.refresh()
+        tree.loaded(null, DocumentResult.Success(emptyList()))
+        assertEquals(listOf(TreeRow.Status(null, 0, TreeRow.Kind.EMPTY)), tree.rows())
+    }
 }

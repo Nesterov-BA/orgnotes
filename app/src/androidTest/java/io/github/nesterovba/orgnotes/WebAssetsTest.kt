@@ -9,6 +9,8 @@ import androidx.webkit.WebViewFeature
 import androidx.test.core.app.ActivityScenario
 import androidx.test.filters.SdkSuppress
 import io.github.nesterovba.orgnotes.ui.MainActivity
+import io.github.nesterovba.orgnotes.web.parseBridgeMessage
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -17,6 +19,17 @@ import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 
 class WebAssetsTest {
+    @Test
+    fun t012_rejectsMalformedControlMessages() {
+        for (invalid in listOf(
+            "", "{", "[]", "true", "{'type':'ready'}", """{"type":"ready"}{}""",
+            """{"version":"1"}""", """{"version":1,"version":1}""",
+            """{"type":null}""", """{"type":false}""", """{"type":{}}""", " ".repeat(513),
+        )) assertNull(invalid, parseBridgeMessage(invalid))
+        assertEquals(mapOf("version" to "1", "type" to "ready"),
+            parseBridgeMessage("""{"version":1,"type":"ready"}"""))
+    }
+
     @Test
     fun p005_webMessageListenerRoundTripsUnicodeAtLocalOrigin() {
         val origin = "https://appassets.androidplatform.net"

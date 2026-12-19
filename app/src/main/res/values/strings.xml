@@ -2,6 +2,7 @@
 <resources>
     <string name="app_name">Org Notes</string>
     <string name="frontend_stopped">The note view stopped.</string>
+    <string name="refresh">Refresh</string>
     <string name="retry">Retry</string>
     <string name="folder_prompt">Choose the folder that contains your Org notes.</string>
     <string name="checking_folder">Checking folder access…</string>
@@ -19,4 +20,13 @@
     <string name="empty_folder">No folders or Org notes</string>
     <string name="list_error">Cannot list this folder.</string>
     <string name="expansion_error">Could not save which folders are open.</string>
+    <string name="back_to_files">Back to files</string>
+    <string name="loading_note">Opening note…</string>
+    <string name="empty_note">Empty note</string>
+    <string name="note_permission">Read access to this note was denied.</string>
+    <string name="note_missing">This note could not be found.</string>
+    <string name="note_invalid_utf8">This note contains invalid UTF-8.</string>
+    <string name="note_too_large">This note exceeds the reading size limit.</string>
+    <string name="note_unavailable">Cannot read this note from the selected folder.</string>
+    <string name="bridge_unsupported">Update Android System WebView to open notes securely.</string>
 </resources>

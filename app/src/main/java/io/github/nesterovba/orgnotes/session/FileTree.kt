@@ -2,7 +2,12 @@ package io.github.nesterovba.orgnotes.session
 
 import io.github.nesterovba.orgnotes.data.DocumentResult
 
-internal data class TreeEntry(val id: String, val name: String, val isDirectory: Boolean)
+internal data class TreeEntry(
+    val id: String,
+    val name: String,
+    val isDirectory: Boolean,
+    val parentId: String? = null,
+)
 
 internal sealed interface TreeRow {
     val depth: Int
@@ -19,6 +24,10 @@ internal class FileTree(initialExpansion: Set<String>) {
 
     fun toggle(id: String) {
         expanded = if (id in expanded) expanded - id else expanded + id
+    }
+
+    fun refresh() {
+        cache.clear()
     }
 
     fun retry(parent: String?) {

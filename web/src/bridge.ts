@@ -1,0 +1,43 @@
+export interface AndroidPort {
+    postMessage(data: string): void;
+    onmessage: ((event: MessageEvent) => void) | null;
+}
+
+function record(value: unknown, keys: string[]): value is Record<string, unknown> {
+    return typeof value === "object" && value !== null && !Array.isArray(value)
+        && Object.keys(value).length === keys.length
+        && keys.every(key => Object.prototype.hasOwnProperty.call(value, key));
+}
+
+const maxBytes = 8 * 1024 * 1024;
+
+export function connectDocument(port: AndroidPort, render: (text: string) => void): void {
+    const random = crypto.getRandomValues(new Uint8Array(16));
+    const requestId = Array.from(random, byte => byte.toString(16).padStart(2, "0")).join("");
+    let opened = false;
+    port.onmessage = ({ data }) => {
+        if (opened || typeof data !== "string" || data.length > maxBytes * 6 + 512) return;
+        let message: unknown;
+        try {
+            message = JSON.parse(data);
+        } catch {
+            return;
+        }
+        if (!record(message, ["version", "type", "requestId", "sessionId", "payload"])
+            || message.version !== 1 || message.type !== "openDocument"
+            || message.requestId !== requestId || typeof message.sessionId !== "string"
+            || !/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/.test(message.sessionId)
+            || !record(message.payload, ["text", "revision"])) return;
+        const { text, revision } = message.payload;
+        if (typeof text !== "string" || text.length > maxBytes
+            || new TextEncoder().encode(text).length > maxBytes
+            || typeof revision !== "string" || !/^[0-9a-f]{64}$/.test(revision)) return;
+
+        opened = true;
+        render(text);
+        port.postMessage(JSON.stringify({
+            version: 1, type: "opened", requestId, sessionId: message.sessionId, revision,
+        }));
+    };
+    port.postMessage(JSON.stringify({ version: 1, type: "ready", requestId }));
+}

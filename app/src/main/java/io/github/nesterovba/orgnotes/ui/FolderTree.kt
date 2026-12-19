@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -30,16 +31,19 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import io.github.nesterovba.orgnotes.R
 import io.github.nesterovba.orgnotes.session.FolderScreenState
+import io.github.nesterovba.orgnotes.session.TreeEntry
 import io.github.nesterovba.orgnotes.session.TreeRow
 
 @Composable
 internal fun FolderTree(
     state: FolderScreenState,
+    listState: LazyListState,
     toggle: (String) -> Unit,
+    open: (TreeEntry) -> Unit,
     retry: (String?) -> Unit,
     header: @Composable () -> Unit,
 ) {
-    LazyColumn {
+    LazyColumn(state = listState) {
         item { header() }
         if (state.expansionSaveFailed) {
             item { Text(stringResource(R.string.expansion_error), Modifier.padding(16.dp)) }
@@ -53,7 +57,7 @@ internal fun FolderTree(
         }) { row ->
             val start = (12 + 16 * row.depth.coerceAtMost(8)).dp
             when (row) {
-                is TreeRow.Item -> EntryRow(row, start, toggle)
+                is TreeRow.Item -> EntryRow(row, start, toggle, open)
                 is TreeRow.Status -> StatusRow(row, start, retry)
             }
         }
@@ -61,13 +65,13 @@ internal fun FolderTree(
 }
 
 @Composable
-private fun EntryRow(row: TreeRow.Item, start: Dp, toggle: (String) -> Unit) {
+private fun EntryRow(row: TreeRow.Item, start: Dp, toggle: (String) -> Unit, open: (TreeEntry) -> Unit) {
     val folder = row.entry.isDirectory
     val action = if (folder) {
         val description = stringResource(if (row.expanded) R.string.expanded else R.string.collapsed)
         Modifier.clickable(role = Role.Button) { toggle(row.entry.id) }
             .semantics { stateDescription = description }
-    } else Modifier
+    } else Modifier.clickable(role = Role.Button) { open(row.entry) }
     Row(
         Modifier.fillMaxWidth().then(action).heightIn(min = 48.dp)
             .padding(start = start, end = 16.dp, top = 6.dp, bottom = 6.dp),

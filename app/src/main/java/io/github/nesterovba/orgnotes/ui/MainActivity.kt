@@ -5,6 +5,7 @@ import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
@@ -12,11 +13,13 @@ import androidx.activity.viewModels
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -65,13 +68,23 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         setContent {
             val state by folders.state.collectAsStateWithLifecycle()
+            val note by folders.note.collectAsStateWithLifecycle()
+            val treeList = rememberLazyListState()
+            BackHandler(enabled = note != null, onBack = folders::closeNote)
             val colors = if (isSystemInDarkTheme()) darkColorScheme() else lightColorScheme()
             MaterialTheme(colorScheme = colors) {
                 Surface(modifier = Modifier.fillMaxSize()) {
                     Column(Modifier.safeDrawingPadding()) {
-                        Frontend()
-                        FolderTree(state, folders::toggle, folders::retry) {
-                            FolderPanel(state.folder, ::chooseFolder, folders::refresh)
+                        val selected = note
+                        if (selected != null && state.folder is FolderState.Open) {
+                            NotePanel(selected, folders::closeNote, folders::refresh)
+                        } else if (selected != null && state.folder == FolderState.Checking) {
+                            Text(stringResource(R.string.checking_folder), Modifier.padding(16.dp))
+                        } else {
+                            Frontend()
+                            FolderTree(state, treeList, folders::toggle, folders::openNote, folders::retry) {
+                                FolderPanel(state.folder, ::chooseFolder, folders::refresh)
+                            }
                         }
                     }
                 }
@@ -98,7 +111,7 @@ private fun Frontend() {
 }
 
 @Composable
-private fun FolderPanel(state: FolderState, choose: () -> Unit, retry: () -> Unit) {
+private fun FolderPanel(state: FolderState, choose: () -> Unit, refresh: () -> Unit) {
     Column(Modifier.padding(horizontal = 20.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         when (state) {
             FolderState.Checking -> Text(stringResource(R.string.checking_folder))
@@ -118,13 +131,16 @@ private fun FolderPanel(state: FolderState, choose: () -> Unit, retry: () -> Uni
                 Text(stringResource(message), color = MaterialTheme.colorScheme.error)
             }
         }
-        if (state != FolderState.Checking) {
-            Button(onClick = choose) {
-                Text(stringResource(if (state is FolderState.Open) R.string.change_folder else R.string.choose_folder))
+        if (state is FolderState.Open) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onClick = choose) { Text(stringResource(R.string.change_folder)) }
+                TextButton(onClick = refresh) { Text(stringResource(R.string.refresh)) }
             }
-        }
-        if (state is FolderState.Error) {
-            TextButton(onClick = retry) { Text(stringResource(R.string.retry)) }
+        } else if (state != FolderState.Checking) {
+            Button(onClick = choose) { Text(stringResource(R.string.choose_folder)) }
+            if (state is FolderState.Error) {
+                TextButton(onClick = refresh) { Text(stringResource(R.string.retry)) }
+            }
         }
     }
 }

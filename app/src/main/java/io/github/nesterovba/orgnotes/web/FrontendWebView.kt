@@ -17,7 +17,11 @@ private const val BUNDLE_PATH = "/assets/web/assets/"
 private val bundleFilename = Regex("[A-Za-z0-9_-]+\\.[A-Za-z0-9]+")
 
 @SuppressLint("SetJavaScriptEnabled")
-internal fun createFrontendWebView(context: Context, onRendererGone: () -> Unit): WebView {
+internal fun createFrontendWebView(
+    context: Context,
+    configure: WebView.() -> Unit = {},
+    onRendererGone: () -> Unit,
+): WebView {
     val loader = WebViewAssetLoader.Builder()
         .addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(context))
         .build()
@@ -55,6 +59,7 @@ internal fun createFrontendWebView(context: Context, onRendererGone: () -> Unit)
                 return WebResourceResponse("text/plain", "UTF-8", 403, "Forbidden", emptyMap(), null)
             }
         }
-        loadUrl("https://$ASSET_HOST$INDEX_PATH")
+        configure()
+        loadUrl("$FRONTEND_ORIGIN$INDEX_PATH")
     }
 }

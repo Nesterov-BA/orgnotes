@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { readFileSync, realpathSync } from "node:fs";
+import { readFileSync, readdirSync, realpathSync } from "node:fs";
 import { resolve, sep } from "node:path";
 import { defineConfig } from "vite";
 
@@ -57,14 +57,21 @@ export default defineConfig({
             });
         },
     }, {
-        name: "katex-license",
+        name: "web-licenses",
         apply: "build",
         generateBundle() {
-            this.emitFile({
-                type: "asset",
-                fileName: "licenses/KaTeX.txt",
-                source: readFileSync("node_modules/katex/LICENSE", "utf8"),
-            });
+            const lock = JSON.parse(readFileSync("package-lock.json", "utf8"));
+            for (const dir of Object.keys(lock.packages)) {
+                if (!dir || lock.packages[dir].dev) continue;
+                const license = readdirSync(dir).find(file => /^license(?:\.md|\.txt)?$/i.test(file));
+                if (!license) throw new Error("Missing license for " + dir);
+                const name = dir.slice("node_modules/".length);
+                this.emitFile({
+                    type: "asset",
+                    fileName: "licenses/" + (name === "katex" ? "KaTeX" : name) + ".txt",
+                    source: readFileSync(resolve(dir, license), "utf8"),
+                });
+            }
         },
     }],
 });
