@@ -8,6 +8,26 @@ import org.junit.Test
 
 class BridgeSessionTest {
     @Test
+    fun t024_acceptsDirtyStateOnlyFromTheOpenDocument() {
+        val revision = "a".repeat(64)
+        val session = BridgeSession(revision)
+        val base = mapOf("version" to "1", "requestId" to "e".repeat(32))
+        val message = base + ("sessionId" to session.sessionId)
+        val modified = message + ("type" to "modified")
+        val restored = message + ("type" to "restored")
+        fun receive(fields: Map<String, String>) = session.receive(FRONTEND_ORIGIN, true, fields)
+        assertEquals(Action.SEND_DOCUMENT, receive(base + ("type" to "ready")))
+        assertEquals(Action.IGNORE, receive(modified))
+        assertEquals(Action.DISPLAY, receive(message + mapOf("type" to "opened", "revision" to revision)))
+        assertEquals(Action.MODIFIED, receive(modified))
+        assertEquals(Action.IGNORE, receive(restored + ("sessionId" to "stale")))
+        assertEquals(Action.IGNORE, receive(restored + ("requestId" to "foreign")))
+        assertEquals(Action.IGNORE, receive(restored + ("extra" to "unexpected")))
+        assertEquals(Action.IGNORE, session.receive(FRONTEND_ORIGIN, false, restored))
+        assertEquals(Action.RESTORED, receive(restored))
+    }
+
+    @Test
     fun t012_onlyMatchingMainFrameCanOpenAndAcknowledgeOnce() {
         val revision = "a".repeat(64)
         val session = BridgeSession(revision)

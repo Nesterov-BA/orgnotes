@@ -4,9 +4,13 @@ import android.app.Activity
 import android.app.Instrumentation
 import android.content.Intent
 import android.content.res.Configuration
+import android.os.Handler
+import android.os.Looper
 import android.os.SystemClock
 import android.provider.DocumentsContract
 import android.view.MotionEvent
+import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputConnection
 import android.webkit.WebView
 import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ActivityScenario
@@ -15,6 +19,7 @@ import io.github.nesterovba.orgnotes.data.FolderAccess
 import io.github.nesterovba.orgnotes.ui.MainActivity
 import java.util.UUID
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.FutureTask
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.runBlocking
@@ -388,6 +393,101 @@ class FolderSelectionTest {
         }
     }
 
+    @Test
+    fun t024_editsOrgThroughImeAndDiscardsOnlyAfterConfirmation() {
+        withFixtureTree { scenario ->
+            scrollToLabel("Inbox.org")
+            clickLabel("Inbox.org")
+            awaitReading(scenario, "header", "Входящие")
+            fun command(label: String) {
+                val quoted = JSONObject.quote(label)
+                awaitArticle(scenario, """
+                    (() => {
+                        const button = Array.from(document.querySelectorAll(".modes button, .editor-tools button"))
+                            .find(b => b.textContent === $quoted && !b.disabled);
+                        if (!button) return null;
+                        button.click();
+                        return "clicked";
+                    })()
+                """.trimIndent(), "clicked")
+            }
+            command("Source")
+            awaitArticle(scenario, """
+                (() => {
+                    const editor = document.querySelector(".cm-content");
+                    if (!editor || !editor.querySelector(".org-heading") || !editor.querySelector(".org-link"))
+                        return "missing tokens";
+                    const nonce = document.querySelector('meta[name=style-nonce]').content;
+                    if (!/^[a-f0-9]{32}$/.test(nonce) ||
+                        !Array.from(document.querySelectorAll("style")).some(el => el.nonce === nonce && el.sheet))
+                        return "missing editor styles";
+                    const rect = editor.querySelector(".cm-line").getBoundingClientRect();
+                    const x = rect.left + rect.width / 2, y = rect.top + rect.height / 2;
+                    if (!editor.contains(document.elementFromPoint(x, y))) return "first line is clipped";
+                    window.tapPoint = [x / innerWidth, y / innerHeight];
+                    return editor.querySelector(".org-marker")?.textContent;
+                })()
+            """.trimIndent(), "#+TITLE:")
+            tapWebPoint(scenario)
+            awaitArticle(scenario, "document.activeElement.matches('.cm-content').toString()", "true")
+            val input = LinkedBlockingQueue<InputConnection>()
+            val deadline = SystemClock.elapsedRealtime() + 5_000
+            while (input.isEmpty() && SystemClock.elapsedRealtime() < deadline) {
+                scenario.onActivity { activity ->
+                    val web = activity.findViewById<WebView>(R.id.frontend_webview)
+                    web.onCreateInputConnection(EditorInfo())?.let { input.offer(it) }
+                }
+                if (input.isEmpty()) SystemClock.sleep(100)
+            }
+            val connection = checkNotNull(input.poll()) { "WebView did not attach its IME connection" }
+            // WebView may run the IME connection on its own handler thread.
+            fun ime(action: InputConnection.() -> Boolean) {
+                val task = FutureTask { connection.action() }
+                (connection.handler ?: Handler(Looper.getMainLooper())).post(task)
+                assertTrue(task.get(5, TimeUnit.SECONDS))
+            }
+            val lines = """Array.from(document.querySelectorAll(".cm-line"), l => l.textContent).join("\n")"""
+            val first = """document.querySelector(".cm-line")?.textContent"""
+            ime { setSelection(0, 0) }
+            ime { setComposingText("Прив", 1) }
+            awaitArticle(scenario, first, "Прив#+TITLE: Входящие")
+            ime { commitText("Привет ", 1) }
+            ime { setComposingText("にほん", 1) }
+            awaitArticle(scenario, first, "Привет にほん#+TITLE: Входящие")
+            ime { commitText("日本語 😀", 1) }
+            awaitArticle(scenario, first, "Привет 日本語 😀#+TITLE: Входящие")
+            ime { finishComposingText() }
+            ime { setSelection(0, 6) }
+            val selection = """
+                (() => {
+                    const s = getSelection();
+                    if (s.rangeCount && !s.isCollapsed) return s.getRangeAt(0).toString();
+                    const line = document.querySelector(".cm-line");
+                    return JSON.stringify([document.activeElement.className, line.innerHTML, s.anchorOffset,
+                        s.focusOffset, s.anchorNode?.nodeName, line.getBoundingClientRect()]);
+                })()
+            """.trimIndent()
+            awaitArticle(scenario, selection, "Привет")
+            ime { commitText("Вставка\n𠮷", 1) }
+            awaitArticle(scenario, "($lines).split('\\n').slice(0, 2).join('\\n')", "Вставка\n𠮷 日本語 😀#+TITLE: Входящие")
+            command("Undo")
+            awaitArticle(scenario, first, "Привет 日本語 😀#+TITLE: Входящие")
+            command("Redo")
+            awaitArticle(scenario, first, "Вставка")
+            command("Reading")
+            awaitArticle(scenario, "document.querySelector('article').textContent.includes('𠮷 日本語 😀').toString()", "true")
+            clickLabel(string(R.string.back_to_files))
+            clickLabel(string(R.string.keep_editing))
+            command("Source")
+            awaitArticle(scenario, first, "Вставка")
+            scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+            clickLabel(string(R.string.discard))
+            scrollToLabel("Inbox.org")
+            clickLabel("Inbox.org")
+            awaitReading(scenario, "header", "Входящие")
+        }
+    }
+
     // WebView must produce a trusted click. Use the actual DOM bounds at the current density.
     private fun tapLink(scenario: ActivityScenario<MainActivity>, label: String) {
         val quoted = JSONObject.quote(label)
@@ -402,6 +502,10 @@ class FolderSelectionTest {
                 return link.firstChild.textContent;
             })()
         """.trimIndent(), label)
+        tapWebPoint(scenario)
+    }
+
+    private fun tapWebPoint(scenario: ActivityScenario<MainActivity>) {
         val sent = CountDownLatch(1)
         scenario.onActivity { activity ->
             val web = activity.findViewById<WebView>(R.id.frontend_webview)

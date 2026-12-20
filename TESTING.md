@@ -72,7 +72,7 @@ npm run test:e2e
 npm run test:e2e:ui
 ```
 
-`npm test` запускает Vitest один раз, `npm run test:watch` повторяет тесты при изменениях. На CachyOS можно использовать проверенный системный Chromium через `PLAYWRIGHT_CHROMIUM_EXECUTABLE=/usr/bin/chromium npm run test:e2e`. Playwright запускает Vite на loopback и проверяет T-002, T-008 и T-013 — T-021. Для проверки HMR открыть тестовую заметку и изменить CSS и общий TypeScript-модуль в отдельной копии `web/`, затем проверить обновление интерфейса в открытой вкладке.
+`npm test` запускает Vitest один раз, `npm run test:watch` повторяет тесты при изменениях. На CachyOS можно использовать проверенный системный Chromium через `PLAYWRIGHT_CHROMIUM_EXECUTABLE=/usr/bin/chromium npm run test:e2e`. Playwright запускает Vite на loopback и проверяет T-002, T-008 и T-013 — T-024. Для проверки HMR открыть тестовую заметку и изменить CSS и общий TypeScript-модуль в отдельной копии `web/`, затем проверить обновление интерфейса в открытой вкладке.
 
 
 ```bash
@@ -205,6 +205,20 @@ T-021 проверяет внешний адрес `https://example.invalid/refe
 ```
 
 Тест сопоставляет системную тему с WebView, проверяет Unicode, изоляцию HTML и TeX, загрузку локального PNG, шрифта KaTeX и адреса ресурсов. После прогонов сверить копии с манифестом по P1-02 и восстановить исходные настройки AVD.
+
+### P3-01 — редактор исходного текста
+
+В `web/` выполнить `npm run test:e2e -- source.spec.ts`. T-024 проверяет составной ввод кириллицы и японского текста через Chromium DevTools Protocol, emoji, выделение, вставку нескольких строк из буфера обмена, отмену и повтор кнопками и клавишами. Отдельно проверяются подсветка в обеих темах, видимость маркеров и смешанные переводы строк при частичной и полной отмене.
+
+На отдельном AVD подготовить папку по P1-02 и выполнить из корня проекта
+
+```bash
+./gradlew :app:connectedDebugAndroidTest \
+  "-Pandroid.testInstrumentationRunnerArguments.safRepositoryFolder=$folder" \
+  "-Pandroid.testInstrumentationRunnerArguments.class=io.github.nesterovba.orgnotes.FolderSelectionTest#t024_editsOrgThroughImeAndDiscardsOnlyAfterConfirmation"
+```
+
+Тест открывает `Inbox.org`, проверяет применение стилей CodeMirror и касание видимой строки. Через `InputConnection` проверяются составной ввод, выделение и многострочная замена. После Undo и Redo проверить текст в Reading, отмену выхода, явный сброс правок и повторное открытие оригинала. Сверить хеши по P1-02. Дополнительно вручную проверить появление клавиатуры по касанию, ввод и перевод строки. На телефоне повторить с русской и японской раскладками и выбором подсказок IME.
 
 ## 4. Структура и тестовые данные
 

@@ -38,8 +38,10 @@ import kotlinx.coroutines.job
 internal fun NotePanel(
     note: OpenNote,
     images: NoteImages,
+    modified: Boolean,
     close: () -> Unit,
     refresh: () -> Unit,
+    onDirty: (Boolean) -> Unit,
     onLink: (LinkTarget) -> Unit,
 ) {
     Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
@@ -67,11 +69,11 @@ internal fun NotePanel(
                 TextButton(onClick = refresh) { Text(stringResource(R.string.retry)) }
             }
             is DocumentResult.Success -> {
-                val text = result.value.text
-                if (text.isEmpty()) {
+                if (result.value.text.isEmpty() && !modified) {
                     Text(stringResource(R.string.empty_note))
-                } else key(note.entry.id, note.entry.parents, result.value.sha256) {
-                    DocumentView(result.value, images, onLink)
+                }
+                key(note.entry.id, note.entry.parents, result.value.sha256) {
+                    DocumentView(result.value, images, onLink, onDirty)
                 }
             }
         }
@@ -79,7 +81,12 @@ internal fun NotePanel(
 }
 
 @Composable
-private fun DocumentView(source: NoteSource, images: NoteImages, onLink: (LinkTarget) -> Unit) {
+private fun DocumentView(
+    source: NoteSource,
+    images: NoteImages,
+    onLink: (LinkTarget) -> Unit,
+    onDirty: (Boolean) -> Unit,
+) {
     val supported = remember { WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER) }
     if (!supported) {
         Text(stringResource(R.string.bridge_unsupported))
@@ -109,7 +116,10 @@ private fun DocumentView(source: NoteSource, images: NoteImages, onLink: (LinkTa
             val session = BridgeSession(source.sha256)
             val requests = ImageRequests(session, images, scope.coroutineContext.job)
             createFrontendWebView(context, images = requests, configure = {
-                attachDocumentBridge(source, session, images.depth, scope, onLink) { opened = true }
+                attachDocumentBridge(source, session, images.depth, scope, onLink, onDirty) {
+                    onDirty(false)
+                    opened = true
+                }
             }) { failed = true }
         },
         onRelease = { it.destroy() },

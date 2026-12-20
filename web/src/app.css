@@ -33,18 +33,12 @@ h2 {
     overflow-wrap: anywhere;
 }
 
-pre,
-textarea {
+pre {
     box-sizing: border-box;
     width: 100%;
     font: 0.9rem/1.6 ui-monospace, monospace;
     white-space: pre-wrap;
     overflow-wrap: anywhere;
-}
-
-textarea {
-    min-height: 16rem;
-    padding: 0.75rem;
 }
 
 nav {
@@ -190,3 +184,75 @@ article .note-link:focus-visible {
     outline: 2px solid currentColor;
     outline-offset: 2px;
 }
+
+:root {
+    --ink: #644093;
+    --link: #185c88;
+    --muted: #665e70;
+    --code: #126956;
+    --panel: #efe9f6;
+}
+@media (prefers-color-scheme: dark) {
+    :root {
+        --ink: #d7baff;
+        --link: #98d0ff;
+        --muted: #bfb6c9;
+        --code: #82ddc6;
+        --panel: #32293f;
+    }
+}
+
+main.document { padding: .25rem .75rem 1rem; }
+.modes, .editor-tools {
+    display: flex;
+    align-items: center;
+    gap: .25rem;
+    color: var(--muted);
+    margin-bottom: .5rem;
+}
+.modes button, .editor-tools button {
+    border: 0;
+    border-radius: .65rem;
+    padding: .5rem .75rem;
+    min-height: 44px;
+    background: transparent;
+    font: 600 .9rem system-ui, sans-serif;
+    color: var(--ink);
+    cursor: pointer;
+}
+.modes [aria-pressed=true], .editor-tools button:enabled { background: var(--panel); }
+.editor-tools button:disabled { opacity: .48; cursor: default; }
+.modes small, .editor-tools small { margin-inline-start: auto; text-align: end; line-height: 1.3; }
+.mode.dirty::after { content: " · Unsaved"; color: var(--ink); }
+.document.editing {
+    /* A Compose-hosted WebView can resolve 100vh to zero on first layout. */
+    position: fixed;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    box-sizing: border-box;
+    padding-bottom: 0;
+}
+.document.editing > div:last-child, .source:not([hidden]) {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-height: 0;
+}
+.source .cm-editor {
+    flex: 1;
+    min-height: 0;
+    outline: none;
+    border-top: 1px solid var(--panel);
+}
+.source .cm-editor.cm-focused { border-color: var(--ink); outline: none; }
+.source .cm-scroller { font: 1rem/1.6 ui-monospace, monospace; overflow: auto; }
+.source .cm-content { padding: .75rem 0 3rem; caret-color: var(--ink); }
+.source .cm-line { padding: 0 .25rem; }
+.note .cm-editor { min-height: 15rem; max-height: 60vh; }
+.org-heading, .org-marker { color: var(--ink); font-weight: 650; }
+.org-link { color: var(--link); }
+.org-comment { color: var(--muted); font-style: italic; }
+.org-code { color: var(--code); }
+.org-strong { font-weight: bold; }
+.org-emphasis { font-style: italic; }

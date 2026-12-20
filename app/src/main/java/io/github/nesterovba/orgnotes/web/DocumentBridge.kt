@@ -21,6 +21,7 @@ internal fun WebView.attachDocumentBridge(
     depth: Int,
     scope: CoroutineScope,
     onLink: (LinkTarget) -> Unit,
+    onDirty: (Boolean) -> Unit,
     onOpened: () -> Unit,
 ) {
     if (!WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) return
@@ -45,6 +46,8 @@ internal fun WebView.attachDocumentBridge(
                 reply.postMessage(json)
             }
             BridgeSession.Action.DISPLAY -> onOpened()
+            BridgeSession.Action.MODIFIED -> onDirty(true)
+            BridgeSession.Action.RESTORED -> onDirty(false)
             BridgeSession.Action.LINK -> {
                 val target = parseLinkTarget(fields.getValue("target"), depth) ?: return@addWebMessageListener
                 scope.launch { onLink(target) }

@@ -10,6 +10,8 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.webkit.WebViewAssetLoader
 import io.github.nesterovba.orgnotes.R
+import java.io.IOException
+import java.util.UUID
 
 private const val ASSET_HOST = WebViewAssetLoader.DEFAULT_DOMAIN
 private const val INDEX_PATH = "/assets/web/index.html"
@@ -59,7 +61,20 @@ internal fun createFrontendWebView(
                     url.query == null && url.fragment == null && request.method == "GET"
                 ) {
                     if (packagedAsset) {
-                        loader.shouldInterceptRequest(url)?.let { return it }
+                        loader.shouldInterceptRequest(url)?.let { response ->
+                            if (request.isForMainFrame && response.data != null) {
+                                // CodeMirror generates its base stylesheet at runtime.
+                                val nonce = UUID.randomUUID().toString().replace("-", "")
+                                val html = try {
+                                    response.data.bufferedReader().use { it.readText() }
+                                } catch (e: IOException) {
+                                    return WebResourceResponse("text/plain", "UTF-8", 500, "Asset error", emptyMap(), null)
+                                }
+                                response.data = html.replace("ORGNOTES_STYLE_NONCE", nonce).byteInputStream()
+                                response.responseHeaders = mapOf("Cache-Control" to "no-store")
+                            }
+                            return response
+                        }
                     } else if (!request.isForMainFrame) {
                         images?.intercept(path)?.let { return it }
                     }

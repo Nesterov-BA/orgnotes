@@ -3,6 +3,10 @@
     <string name="app_name">Org Notes</string>
     <string name="frontend_stopped">The note view stopped.</string>
     <string name="refresh">Refresh</string>
+    <string name="discard_title">Discard edits?</string>
+    <string name="discard_info">Edits are temporary. Leaving this note will discard them. The original file is unchanged.</string>
+    <string name="discard">Discard</string>
+    <string name="keep_editing">Keep editing</string>
     <string name="retry">Retry</string>
     <string name="folder_prompt">Choose the folder that contains your Org notes.</string>
     <string name="checking_folder">Checking folder access…</string>

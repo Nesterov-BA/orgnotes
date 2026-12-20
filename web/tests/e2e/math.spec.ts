@@ -35,7 +35,9 @@ test("T-015 renders only Org math with local fonts and preserves the source", as
     expect(external).toEqual([]);
 
     await page.getByLabel("Mode").selectOption("Source");
-    const source = await page.getByLabel("Org source").inputValue();
+    await expect(page.getByLabel("Org source")).toBeVisible();
+    const files = await (await page.request.get("/harness/fixtures.json")).json();
+    const source = files.find((file: { path: string }) => file.path === "cases/math.org").text;
     await page.getByLabel("Mode").selectOption("Reading");
     await page.getByRole("button", { name: "Snapshot" }).click();
     expect(await page.getByRole("status").textContent()).toBe("Snapshot 1: " + source);

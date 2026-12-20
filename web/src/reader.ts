@@ -160,7 +160,7 @@ export function readingTree(source: string, depth = 0): Root {
     return { type: "root", children: tree.children.map(safeNode) };
 }
 
-interface ReadingOptions {
+export interface ReadingOptions {
     depth: number;
     imageUrl: ImageUrl;
     onLink: (target: LinkTarget) => void;

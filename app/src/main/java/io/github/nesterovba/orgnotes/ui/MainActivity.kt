@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -46,6 +47,7 @@ import io.github.nesterovba.orgnotes.web.LinkTarget
 import io.github.nesterovba.orgnotes.web.createFrontendWebView
 
 class MainActivity : ComponentActivity() {
+    private var modified by mutableStateOf(false)
     private val folders by viewModels<FolderViewModel>()
     private val picker = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         if (result.resultCode == Activity.RESULT_OK) {
@@ -55,7 +57,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
-        folders.refresh()
+        if (!modified) folders.refresh()
     }
 
     private fun chooseFolder() {
@@ -84,18 +86,49 @@ class MainActivity : ComponentActivity() {
             val state by folders.state.collectAsStateWithLifecycle()
             val note by folders.note.collectAsStateWithLifecycle()
             val treeList = rememberLazyListState()
-            BackHandler(enabled = note != null, onBack = folders::closeNote)
+            var pending by remember { mutableStateOf<(() -> Unit)?>(null) }
+            fun leave(action: () -> Unit) {
+                if (modified) pending = action else action()
+            }
+            val close = {
+                leave {
+                    modified = false
+                    folders.closeNote()
+                }
+            }
+            BackHandler(enabled = note != null, onBack = close)
             val colors = if (isSystemInDarkTheme()) darkColorScheme() else lightColorScheme()
             MaterialTheme(colorScheme = colors) {
+                pending?.let { action ->
+                    AlertDialog(
+                        onDismissRequest = { pending = null },
+                        title = { Text(stringResource(R.string.discard_title)) },
+                        text = { Text(stringResource(R.string.discard_info)) },
+                        confirmButton = {
+                            TextButton(onClick = {
+                                pending = null
+                                action()
+                            }) { Text(stringResource(R.string.discard)) }
+                        },
+                        dismissButton = {
+                            TextButton(onClick = { pending = null }) { Text(stringResource(R.string.keep_editing)) }
+                        },
+                    )
+                }
                 Surface(modifier = Modifier.fillMaxSize()) {
                     Column(Modifier.safeDrawingPadding()) {
                         val selected = note
                         val folder = state.folder
                         if (selected != null && folder is FolderState.Open) {
                             val images = remember(folder.uri, selected.entry) { folders.imagesFor(folder, selected.entry) }
-                            NotePanel(selected, images, folders::closeNote, folders::refresh) { link ->
+                            NotePanel(selected, images, modified, close, refresh = {
+                                leave {
+                                    modified = false
+                                    folders.refresh()
+                                }
+                            }, onDirty = { modified = it }) { link ->
                                 when (link) {
-                                    is LinkTarget.Note -> folders.followNote(selected.entry, link.path)
+                                    is LinkTarget.Note -> leave { folders.followNote(selected.entry, link.path) }
                                     is LinkTarget.External -> openBrowser(link)
                                 }
                             }

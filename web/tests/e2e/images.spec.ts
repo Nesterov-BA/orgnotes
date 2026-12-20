@@ -20,7 +20,7 @@ test("T-018 loads local raster images, preserves the note and isolates missing f
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     await page.getByLabel("Mode").selectOption("Source");
     const editor = page.getByLabel("Org source");
-    await expect(editor).toHaveValue(/\[\[file:\.\.\/assets\/Схема 画像\.png\]\]/);
+    await expect(editor).toContainText(/\[\[file:\.\.\/assets\/Схема 画像\.png\]\]/);
     await page.route("**/harness/images/*", route => route.fulfill({ contentType: "image/png", body: "broken" }));
     await editor.fill("[[../assets/diagram.png]]\nStill here");
     await page.getByLabel("Mode").selectOption("Reading");

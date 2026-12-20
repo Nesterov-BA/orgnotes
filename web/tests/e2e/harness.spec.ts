@@ -10,10 +10,10 @@ test("T-002 opens a fixture, shares source between modes and requests a snapshot
     const mode = page.getByLabel("Mode");
     await mode.selectOption("Source");
     const editor = page.getByRole("textbox", { name: "Org source" });
-    await expect(editor).toHaveValue(/日本語/);
+    await expect(editor).toContainText(/日本語/);
     await editor.fill("* Edited org");
     await mode.selectOption("Live Preview");
-    await expect(editor).toHaveValue("* Edited org");
+    await expect(editor).toContainText("* Edited org");
     await mode.selectOption("Reading");
     await expect(page.locator("article")).toHaveText("Edited org");
 
@@ -115,6 +115,7 @@ test("T-014 preserves the buffer through mode changes and keeps HTML inert", asy
         const path = "cases/" + name + ".org";
         await fixture.selectOption(path);
         await page.getByLabel("Mode").selectOption("Source");
+        await expect(page.getByLabel("Org source")).toBeVisible();
         await page.getByLabel("Mode").selectOption("Reading");
         await page.getByRole("button", { name: "Snapshot" }).click();
         const snapshot = await page.getByRole("status").textContent();

@@ -69,9 +69,14 @@ const transport: HostTransport = {
 };
 
 const root = document.querySelector<HTMLElement>("#app")!;
-mountApp(root, transport);
+let dispose = mountApp(root, transport);
 if (import.meta.hot) {
-    import.meta.hot.accept("../src/app", (module) => module?.mountApp(root, transport));
+    import.meta.hot.accept("../src/app", (module) => {
+        if (!module) return;
+        dispose();
+        dispose = module.mountApp(root, transport);
+        mode.value = "Reading";
+    });
 }
 fixture.addEventListener("change", openFixture);
 mode.addEventListener("change", () => receive({ type: "setMode", sessionId, mode: mode.value as Mode }));
