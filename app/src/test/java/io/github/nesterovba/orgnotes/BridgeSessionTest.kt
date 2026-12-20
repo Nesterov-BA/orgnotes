@@ -27,7 +27,17 @@ class BridgeSessionTest {
             "revision" to "c".repeat(64), "requestId" to "d".repeat(32), "unexpected" to "1")) {
             assertEquals(Action.IGNORE, receive(opened + invalid))
         }
+        // T-020: a link is valid only for the acknowledged main-frame session.
+        val link = ready + mapOf("type" to "linkActivated", "sessionId" to session.sessionId, "target" to "file:x.org")
+        assertEquals(Action.IGNORE, receive(link))
         assertEquals(Action.DISPLAY, receive(opened))
         assertEquals(Action.IGNORE, receive(opened))
+        assertEquals(Action.IGNORE, session.receive(FRONTEND_ORIGIN, false, link))
+        assertEquals(Action.IGNORE, session.receive("https://example.invalid", true, link))
+        for (invalid in listOf("sessionId" to "stale", "requestId" to "wrong", "extra" to "1")) {
+            assertEquals(Action.IGNORE, receive(link + invalid))
+        }
+        assertEquals(Action.LINK, receive(link))
+        assertEquals(Action.LINK, receive(link + ("target" to "https://example.invalid/")))
     }
 }

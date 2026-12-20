@@ -22,6 +22,8 @@ internal data class DocumentEntry(
     val isDirectory: Boolean get() = mimeType == Document.MIME_TYPE_DIR
 }
 
+internal data class LocatedDocument(val entry: DocumentEntry, val parents: List<Uri>)
+
 internal sealed interface DocumentResult<out T> {
     data class Success<T>(val value: T) : DocumentResult<T>
     enum class Error : DocumentResult<Nothing> {
@@ -66,10 +68,42 @@ internal class DocumentRepository(
         }
     }
 
+    suspend fun resolveRelative(
+        parents: List<Uri>,
+        target: RelativePath,
+    ): DocumentResult<LocatedDocument> = withContext(Dispatchers.IO) {
+        val folders = parents.take(target.depth).toMutableList()
+        for ((index, name) in target.names.withIndex()) {
+            val children = when (val result = listChildren(folders.lastOrNull())) {
+                is DocumentResult.Error -> return@withContext result
+                is DocumentResult.Success -> result.value
+            }
+            val child = children.singleOrNull { it.name == name }
+                ?: return@withContext DocumentResult.Error.NOT_FOUND
+            if (index == target.names.lastIndex) {
+                if (child.isDirectory) return@withContext DocumentResult.Error.NOT_FOUND
+                return@withContext DocumentResult.Success(LocatedDocument(child, folders))
+            }
+            if (!child.isDirectory) return@withContext DocumentResult.Error.NOT_FOUND
+            folders.add(child.uri)
+        }
+        DocumentResult.Error.NOT_FOUND
+    }
+
     suspend fun read(uri: Uri): DocumentResult<NoteSource> = documentIo {
         checkedId(uri)
         val stream = resolver.openInputStream(uri) ?: return@documentIo DocumentResult.Error.PROVIDER
         stream.use { readUtf8(it) }
+    }
+
+    suspend fun readImage(entry: DocumentEntry, mime: String): DocumentResult<NoteImage> = documentIo {
+        checkedId(entry.uri)
+        val stream = resolver.openInputStream(entry.uri) ?: return@documentIo DocumentResult.Error.PROVIDER
+        val bytes = when (val result = stream.use { readBounded(it, MAX_IMAGE_BYTES) }) {
+            is DocumentResult.Error -> return@documentIo result
+            is DocumentResult.Success -> result.value
+        }
+        checkImage(bytes, mime)
     }
 
     private fun checkedId(uri: Uri): String {

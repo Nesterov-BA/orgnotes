@@ -14,11 +14,12 @@ import io.github.nesterovba.orgnotes.R
 private const val ASSET_HOST = WebViewAssetLoader.DEFAULT_DOMAIN
 private const val INDEX_PATH = "/assets/web/index.html"
 private const val BUNDLE_PATH = "/assets/web/assets/"
-private val bundleFilename = Regex("[A-Za-z0-9_-]+\\.[A-Za-z0-9]+")
+private val bundleFilename = Regex("[A-Za-z0-9_-]+\\.(?:js|css|woff2?|ttf)")
 
 @SuppressLint("SetJavaScriptEnabled")
 internal fun createFrontendWebView(
     context: Context,
+    images: ImageRequests? = null,
     configure: WebView.() -> Unit = {},
     onRendererGone: () -> Unit,
 ): WebView {
@@ -48,13 +49,20 @@ internal fun createFrontendWebView(
                 request: WebResourceRequest,
             ): WebResourceResponse {
                 val url = request.url
-                val path = url.path.orEmpty()
-                val isBundleFile = path.startsWith(BUNDLE_PATH) &&
-                    path.removePrefix(BUNDLE_PATH).matches(bundleFilename)
+                val path = url.encodedPath.orEmpty()
+                val packagedAsset = if (request.isForMainFrame) {
+                    path == INDEX_PATH
+                } else {
+                    path.startsWith(BUNDLE_PATH) && path.removePrefix(BUNDLE_PATH).matches(bundleFilename)
+                }
                 if (url.scheme == "https" && url.encodedAuthority == ASSET_HOST &&
-                    url.query == null && request.method == "GET" && (path == INDEX_PATH || isBundleFile)
+                    url.query == null && url.fragment == null && request.method == "GET"
                 ) {
-                    loader.shouldInterceptRequest(url)?.let { return it }
+                    if (packagedAsset) {
+                        loader.shouldInterceptRequest(url)?.let { return it }
+                    } else if (!request.isForMainFrame) {
+                        images?.intercept(path)?.let { return it }
+                    }
                 }
                 return WebResourceResponse("text/plain", "UTF-8", 403, "Forbidden", emptyMap(), null)
             }

@@ -9,6 +9,8 @@ import io.github.nesterovba.orgnotes.data.DocumentRepository
 import io.github.nesterovba.orgnotes.data.DocumentResult
 import io.github.nesterovba.orgnotes.data.FolderAccess
 import io.github.nesterovba.orgnotes.data.FolderState
+import io.github.nesterovba.orgnotes.data.NoteImages
+import io.github.nesterovba.orgnotes.data.RelativePath
 import java.io.IOException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -44,12 +46,34 @@ internal class FolderViewModel(application: Application) : AndroidViewModel(appl
             val result = repository.read(uri)
             // Some SAF providers wrap a missing file in a generic provider error.
             if (result != DocumentResult.Error.PROVIDER) return@open result
-            val children = repository.listChildren(entry.parentId?.toUri())
+            val children = repository.listChildren(entry.parents.lastOrNull()?.toUri())
             if (children is DocumentResult.Success && children.value.none { it.uri == uri }) {
                 DocumentResult.Error.NOT_FOUND
             } else result
         }
     }
+
+    fun followNote(from: TreeEntry, path: RelativePath) {
+        val folder = current.value.folder as? FolderState.Open ?: return
+        val repository = DocumentRepository(getApplication<Application>().contentResolver, folder.uri)
+        reader.follow(from, resolve = {
+            val parents = from.parents.map { it.toUri() }
+            when (val result = repository.resolveRelative(parents, path)) {
+                is DocumentResult.Error -> result
+                is DocumentResult.Success -> {
+                    val (entry, ancestors) = result.value
+                    DocumentResult.Success(TreeEntry(
+                        entry.uri.toString(), entry.name, false, ancestors.map { it.toString() },
+                    ))
+                }
+            }
+        }, read = { repository.read(it.id.toUri()) })
+    }
+
+    fun imagesFor(folder: FolderState.Open, entry: TreeEntry) = NoteImages(
+        DocumentRepository(getApplication<Application>().contentResolver, folder.uri),
+        entry.parents.map { it.toUri() },
+    )
 
     fun closeNote() = reader.close()
 
@@ -116,7 +140,7 @@ internal class FolderViewModel(application: Application) : AndroidViewModel(appl
                     when (val children = repo.listChildren(row.parent?.toUri())) {
                         is DocumentResult.Error -> children
                         is DocumentResult.Success -> DocumentResult.Success(visibleEntries(children.value.map {
-                            TreeEntry(it.uri.toString(), it.name, it.isDirectory, row.parent)
+                            TreeEntry(it.uri.toString(), it.name, it.isDirectory, row.parents)
                         }))
                     }
                 }

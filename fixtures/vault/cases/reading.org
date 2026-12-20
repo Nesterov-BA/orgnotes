@@ -1,0 +1,24 @@
+#+TITLE: Чтение · 日本語 😀
+Формула \(\frac{\alpha}{2}\) и [[file:../Inbox.org][входящие]].
+
+[[file:../assets/diagram.png]]
+
+#+ATTR_HTML: :onclick window.orgProbe=1 :style display:none
+Обычный текст.
+
+#+begin_export html
+<script>window.orgProbe=2</script>
+<iframe src="https://example.invalid/frame"></iframe>
+#+end_export
+
+@@html:<img src="https://example.invalid/remote.png" onerror="window.orgProbe=3">@@
+
+#+begin_src js :eval yes
+window.orgProbe = 4;
+#+end_src
+
+\(\href{https://example.invalid/link}{x}\)
+\(\includegraphics{https://example.invalid/tex.png}\)
+\(\def\a{\a}\a\)
+
+После ошибки \(x^2\).

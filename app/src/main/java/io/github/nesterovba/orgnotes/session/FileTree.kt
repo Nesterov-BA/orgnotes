@@ -6,13 +6,16 @@ internal data class TreeEntry(
     val id: String,
     val name: String,
     val isDirectory: Boolean,
-    val parentId: String? = null,
+    val parents: List<String> = emptyList(),
 )
 
 internal sealed interface TreeRow {
     val depth: Int
     data class Item(val entry: TreeEntry, override val depth: Int, val expanded: Boolean) : TreeRow
-    data class Status(val parent: String?, override val depth: Int, val kind: Kind) : TreeRow
+    data class Status(val parents: List<String>, val kind: Kind) : TreeRow {
+        val parent get() = parents.lastOrNull()
+        override val depth get() = parents.size
+    }
     enum class Kind { LOADING, EMPTY, ERROR }
 }
 
@@ -40,22 +43,23 @@ internal class FileTree(initialExpansion: Set<String>) {
 
     fun rows(): List<TreeRow> = buildList {
         val seen = mutableSetOf<String>()
-        fun appendChildren(parent: String?, depth: Int) {
+        fun appendChildren(parents: List<String>) {
+            val parent = parents.lastOrNull()
             when (val children = cache[parent]) {
-                null -> add(TreeRow.Status(parent, depth, TreeRow.Kind.LOADING))
-                is DocumentResult.Error -> add(TreeRow.Status(parent, depth, TreeRow.Kind.ERROR))
+                null -> add(TreeRow.Status(parents, TreeRow.Kind.LOADING))
+                is DocumentResult.Error -> add(TreeRow.Status(parents, TreeRow.Kind.ERROR))
                 is DocumentResult.Success -> {
-                    if (children.value.isEmpty()) add(TreeRow.Status(parent, depth, TreeRow.Kind.EMPTY))
+                    if (children.value.isEmpty()) add(TreeRow.Status(parents, TreeRow.Kind.EMPTY))
                     for (entry in children.value) {
                         if (!seen.add(entry.id)) continue
                         val open = entry.isDirectory && entry.id in expanded
-                        add(TreeRow.Item(entry, depth, open))
-                        if (open) appendChildren(entry.id, depth + 1)
+                        add(TreeRow.Item(entry, parents.size, open))
+                        if (open) appendChildren(parents + entry.id)
                     }
                 }
             }
         }
-        appendChildren(null, 0)
+        appendChildren(emptyList())
     }
 }
 

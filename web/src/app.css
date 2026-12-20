@@ -58,6 +58,7 @@ article {
     --rule: #dcd5e4;
     --tint: #f0ebf5;
     --accent: #694999;
+    --math-error: #ad182f;
     overflow-wrap: anywhere;
     line-height: 1.65;
 }
@@ -67,6 +68,7 @@ article {
         --rule: #484350;
         --tint: #282430;
         --accent: #cbb0f4;
+        --math-error: #ffb3bb;
     }
 }
 
@@ -119,3 +121,72 @@ article :is(th, td) {
 }
 
 article th { background: var(--tint); }
+
+article .math-inline,
+article .math-display {
+    max-width: 100%;
+    overflow-x: auto;
+    overflow-wrap: normal;
+    white-space: pre;
+}
+
+article .math-inline {
+    display: inline-block;
+    vertical-align: middle;
+    padding-block: .25em;
+    margin-block: -.25em;
+}
+
+article .math-display {
+    display: block;
+    padding-block: .4em;
+}
+
+article .katex-display {
+    box-sizing: border-box;
+    width: max-content;
+    min-width: 100%;
+    padding-inline: .25em;
+    margin: 0;
+}
+
+article .katex { white-space: nowrap; }
+
+article img {
+    max-width: 100%;
+    margin-block: .3rem;
+    height: auto;
+    vertical-align: middle;
+}
+
+article .image-unavailable {
+    display: inline-block;
+    box-sizing: border-box;
+    max-width: 100%;
+    padding: .25em .6em;
+    border: 1px dashed var(--rule);
+    border-radius: .4rem;
+    color: var(--accent);
+    background: var(--tint);
+    font-size: .9em;
+    overflow-wrap: anywhere;
+}
+
+article .note-link {
+    max-width: 100%;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: var(--accent);
+    font: inherit;
+    text-align: start;
+    text-decoration: underline;
+    text-underline-offset: .15em;
+    overflow-wrap: anywhere;
+    cursor: pointer;
+}
+
+article .note-link:focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: 2px;
+}

@@ -9,7 +9,11 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
-internal data class OpenNote(val entry: TreeEntry, val result: DocumentResult<NoteSource>? = null)
+internal data class OpenNote(
+    val entry: TreeEntry,
+    val result: DocumentResult<NoteSource>? = null,
+    val linkError: DocumentResult.Error? = null,
+)
 
 internal class NoteReader(private val scope: CoroutineScope) {
     private val current = MutableStateFlow<OpenNote?>(null)
@@ -23,6 +27,33 @@ internal class NoteReader(private val scope: CoroutineScope) {
             val result = read()
             ensureActive()
             current.value = current.value?.copy(result = result)
+        }
+    }
+
+    // Retain the current document until the linked note has been read successfully.
+    fun follow(
+        from: TreeEntry,
+        resolve: suspend () -> DocumentResult<TreeEntry>,
+        read: suspend (TreeEntry) -> DocumentResult<NoteSource>,
+    ) {
+        val source = current.value ?: return
+        if (source.entry != from || source.result !is DocumentResult.Success) return
+        pending?.cancel()
+        current.value = source.copy(linkError = null)
+        pending = scope.launch {
+            val target = resolve()
+            ensureActive()
+            if (target is DocumentResult.Error) {
+                current.value = current.value?.copy(linkError = target)
+                return@launch
+            }
+            val entry = (target as DocumentResult.Success).value
+            val result = read(entry)
+            ensureActive()
+            current.value = when (result) {
+                is DocumentResult.Error -> current.value?.copy(linkError = result)
+                is DocumentResult.Success -> OpenNote(entry, result)
+            }
         }
     }
 

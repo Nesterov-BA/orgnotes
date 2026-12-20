@@ -54,5 +54,5 @@ internal fun scrollToLabel(label: String) {
         nodes.lastOrNull { it.isScrollable }?.performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD)
         SystemClock.sleep(150)
     }
-    error("Could not scroll to $label")
+    error("Could not scroll to $label. Visible: ${visibleLabels()}")
 }

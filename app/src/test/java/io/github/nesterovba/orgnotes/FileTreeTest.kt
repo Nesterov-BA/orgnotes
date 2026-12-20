@@ -44,6 +44,16 @@ class FileTreeTest {
     }
 
     @Test
+    fun t018_providesOrderedFolderIdsForNestedRequests() {
+        val tree = FileTree(setOf(math.id, algebra.id))
+        tree.loaded(null, DocumentResult.Success(listOf(math)))
+        tree.loaded(math.id, DocumentResult.Success(listOf(algebra)))
+        val request = tree.rows().last() as TreeRow.Status
+        assertEquals(listOf(math.id, algebra.id), request.parents)
+        assertEquals(algebra.id, request.parent)
+    }
+
+    @Test
     fun t009_hidesOnlyServiceFoldersAndNonNotesWithoutMutatingSource() {
         val source = listOf(
             TreeEntry("1", ".stfolder", true),
@@ -70,13 +80,13 @@ class FileTreeTest {
         tree.toggle(algebra.id)
         assertEquals(listOf(algebra.id), requests())
         tree.loaded(algebra.id, DocumentResult.Error.PROVIDER)
-        assertEquals(TreeRow.Status(algebra.id, 1, TreeRow.Kind.ERROR), tree.rows()[1])
+        assertEquals(TreeRow.Status(listOf(algebra.id), TreeRow.Kind.ERROR), tree.rows()[1])
         tree.retry(algebra.id)
         assertEquals(listOf(algebra.id), requests())
         tree.loaded(algebra.id, DocumentResult.Success(emptyList()))
         tree.toggle(algebra.id)
         tree.toggle(algebra.id)
-        assertEquals(TreeRow.Status(algebra.id, 1, TreeRow.Kind.EMPTY), tree.rows()[1])
+        assertEquals(TreeRow.Status(listOf(algebra.id), TreeRow.Kind.EMPTY), tree.rows()[1])
         assertEquals(emptyList<String>(), requests())
     }
 
@@ -88,17 +98,17 @@ class FileTreeTest {
         tree.loaded(algebra.id, DocumentResult.Success(listOf(groups)))
 
         tree.refresh()
-        assertEquals(listOf(TreeRow.Status(null, 0, TreeRow.Kind.LOADING)), tree.rows())
+        assertEquals(listOf(TreeRow.Status(emptyList(), TreeRow.Kind.LOADING)), tree.rows())
         tree.loaded(null, DocumentResult.Success(listOf(math, algebra)))
-        assertEquals(TreeRow.Status(math.id, 1, TreeRow.Kind.LOADING), tree.rows()[1])
+        assertEquals(TreeRow.Status(listOf(math.id), TreeRow.Kind.LOADING), tree.rows()[1])
         val renamed = groups.copy(name = "Renamed.org")
         tree.loaded(math.id, DocumentResult.Success(listOf(renamed)))
         assertEquals(TreeRow.Item(renamed, 1, false), tree.rows()[1])
         tree.toggle(algebra.id)
-        assertEquals(TreeRow.Status(algebra.id, 1, TreeRow.Kind.LOADING), tree.rows().last())
+        assertEquals(TreeRow.Status(listOf(algebra.id), TreeRow.Kind.LOADING), tree.rows().last())
 
         tree.refresh()
         tree.loaded(null, DocumentResult.Success(emptyList()))
-        assertEquals(listOf(TreeRow.Status(null, 0, TreeRow.Kind.EMPTY)), tree.rows())
+        assertEquals(listOf(TreeRow.Status(emptyList(), TreeRow.Kind.EMPTY)), tree.rows())
     }
 }

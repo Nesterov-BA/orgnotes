@@ -13,6 +13,8 @@ import io.github.nesterovba.orgnotes.data.DocumentEntry
 import io.github.nesterovba.orgnotes.data.DocumentRepository
 import io.github.nesterovba.orgnotes.data.DocumentResult
 import io.github.nesterovba.orgnotes.data.LineEndings
+import io.github.nesterovba.orgnotes.data.NoteImages
+import io.github.nesterovba.orgnotes.data.checkImage
 import io.github.nesterovba.orgnotes.ui.MainActivity
 import kotlinx.coroutines.runBlocking
 import java.util.UUID
@@ -61,9 +63,20 @@ class SafProviderProbeTest {
                 }
                 visit(null, "")
                 assertTrue(entries.getValue("EmptyFolder").isDirectory)
-                assertEquals(21, entries.values.count { !it.isDirectory })
+                assertEquals(23, entries.values.count { !it.isDirectory })
                 assertEquals("image/png", entries.getValue("assets/diagram.png").mimeType)
                 assertTrue(entries.containsKey("Русский язык/заметка с пробелами.org"))
+
+                // T-018, T-019: validate paths and real image headers independently of WebView.
+                val images = NoteImages(repo, listOf(entries.getValue("cases").uri))
+                val diagram = images.load("../assets/Схема 画像.png").success()
+                assertEquals("image/png", diagram.mime)
+                assertEquals(DocumentResult.Error.NOT_FOUND, images.load("../assets/missing.png"))
+                assertEquals(DocumentResult.Error.PROVIDER, checkImage(diagram.bytes, "image/jpeg"))
+                assertEquals(DocumentResult.Error.PROVIDER, checkImage("<svg/>".encodeToByteArray(), "image/png"))
+                for (path in listOf("../../outside.png", "%2e%2e/x.png", "/x.png", "content://other/x.jpg")) {
+                    assertEquals(DocumentResult.Error.PERMISSION, images.load(path))
+                }
 
                 suspend fun read(path: String) = repo.read(entries.getValue(path).uri).success()
                 val algebra = read("Mathematics/Algebra/Groups.org")

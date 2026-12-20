@@ -3,8 +3,10 @@ package io.github.nesterovba.orgnotes
 import android.app.Activity
 import android.app.Instrumentation
 import android.content.Intent
+import android.content.res.Configuration
 import android.os.SystemClock
 import android.provider.DocumentsContract
+import android.view.MotionEvent
 import android.webkit.WebView
 import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ActivityScenario
@@ -16,6 +18,8 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.runBlocking
+import org.json.JSONArray
+import org.json.JSONObject
 import org.json.JSONTokener
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -204,6 +208,8 @@ class FolderSelectionTest {
             scrollToLabel("hostile.org")
             clickLabel("hostile.org")
             awaitReading(scenario, "pre", source.substringAfter("\n\n").substringBefore("\n\n"))
+            awaitArticle(scenario, """Array.from(document.querySelectorAll("article [role=link]"),
+                link => link.title).join(",")""", "https://example.invalid/image.png")
             clickLabel(string(R.string.back_to_files))
             scrollToLabel("markup.org")
             clickLabel("markup.org")
@@ -212,17 +218,225 @@ class FolderSelectionTest {
         }
     }
 
+    @Test
+    fun t015_t017_rendersMathAndIsolatesInvalidFormulasOffline() {
+        withFixtureTree { scenario ->
+            clickLabel("cases")
+            scrollToLabel("broken-math.org")
+            clickLabel("broken-math.org")
+            awaitReading(scenario, ".math-inline code", """\(\fixtureUnknownCommand{x}\)""")
+            awaitReading(scenario, ".math-display code", "\\[\n\\frac{1}{\n\\]")
+            awaitReading(scenario, "h1:last-of-type", "Следующий раздел")
+            clickLabel(string(R.string.back_to_files))
+            scrollToLabel("math.org")
+            clickLabel("math.org")
+            awaitReading(scenario, ".math-inline .katex-html", "α")
+            awaitReading(scenario, ".math-display math msqrt", "x")
+        }
+    }
+
+    @Test
+    fun t018_t019_loadsOnlyLocalImagesFromTheSelectedTree() {
+        withFixtureTree { scenario ->
+            clickLabel("cases")
+            scrollToLabel("links.org")
+            clickLabel("links.org")
+            awaitArticle(scenario, """
+                (() => {
+                    const images = Array.from(document.querySelectorAll("article img"));
+                    if (images.length !== 5 || images.some(image => !image.complete ||
+                        !image.src.startsWith(location.origin + "/images/"))) return null;
+                    const missing = document.querySelector("article .image-unavailable");
+                    if (!missing?.textContent.includes("../assets/missing.png")) return null;
+                    return images.map(image => image.alt + "=" + image.naturalWidth).join(",");
+                })()
+            """.trimIndent(), "diagram.png=48,photo.jpg=48,sample.webp=48,animation.gif=24,Схема 画像.png=48")
+
+            // Bypass the TS path guard to check the native request boundary too.
+            awaitArticle(scenario, """
+                (() => {
+                    if (!window.probe) {
+                        window.probe = "pending";
+                        const prefix = document.querySelector("article img").src.replace(/[^/]+$/, "");
+                        const paths = ["../../vault/assets/diagram.png", "/assets/diagram.png",
+                            "%2e%2e/assets/diagram.png", "content://other/diagram.png"];
+                        const urls = paths.map(path => prefix + btoa(path).replace(/=+$/, ""));
+                        urls.push(prefix.replace(/images\/[^/]+/, "images/stale") + btoa("../assets/diagram.png"));
+                        Promise.all(urls.map(url => new Promise(resolve => {
+                            const image = new Image();
+                            image.onload = () => resolve("loaded");
+                            image.onerror = () => resolve("blocked");
+                            image.src = url;
+                        }))).then(results => window.probe = results.join(","));
+                    }
+                    return window.probe;
+                })()
+            """.trimIndent(), "blocked,blocked,blocked,blocked,blocked")
+        }
+    }
+
+    @Test
+    fun t020_followsExactRelativeLinksAndKeepsTheSourceOnFailure() {
+        withFixtureTree { scenario ->
+            clickLabel("cases")
+            scrollToLabel("links.org")
+            clickLabel("links.org")
+            tapLink(scenario, "Несуществующая заметка")
+            awaitLabel(string(R.string.link_unavailable))
+            awaitLabel("links.org")
+            tapLink(scenario, "Определение")
+            awaitReading(scenario, "header", "Основы теории групп")
+            tapLink(scenario, "Кольца")
+            awaitReading(scenario, "h1", "Кольца")
+            tapLink(scenario, "Определение группы")
+            awaitReading(scenario, "header", "Основы теории групп")
+            tapLink(scenario, "Топологические группы")
+            awaitReading(scenario, "header", "Топологические группы")
+            clickLabel(string(R.string.back_to_files))
+            scrollToLabel("links.org")
+            clickLabel("links.org")
+            tapLink(scenario, "Имя с пробелами")
+            awaitReading(scenario, "header", "Юникод")
+            tapLink(scenario, "Соседняя папка")
+            awaitReading(scenario, "header", "Пример заметки")
+        }
+    }
+
+    @Test
+    fun t021_onlyATapDispatchesTheBrowserIntent() {
+        withFixtureTree { scenario ->
+            val instrumentation = InstrumentationRegistry.getInstrumentation()
+            val requests = LinkedBlockingQueue<Intent>()
+            val monitor = object : Instrumentation.ActivityMonitor() {
+                override fun onStartActivity(intent: Intent): Instrumentation.ActivityResult? {
+                    if (intent.action != Intent.ACTION_VIEW) return null
+                    requests.offer(intent)
+                    return Instrumentation.ActivityResult(Activity.RESULT_CANCELED, null)
+                }
+            }
+            instrumentation.addMonitor(monitor)
+            try {
+                clickLabel("cases")
+                scrollToLabel("links.org")
+                clickLabel("links.org")
+                awaitArticle(scenario, """
+                    (() => {
+                        const link = document.querySelector("article [role=link][title^='https:']");
+                        if (!link || link.hasAttribute("href")) return null;
+                        link.click();
+                        return link.title;
+                    })()
+                """.trimIndent(), "https://example.invalid/reference")
+                instrumentation.waitForIdleSync()
+                assertTrue(requests.isEmpty())
+                tapLink(scenario, "Внешняя ссылка")
+                val intent = checkNotNull(requests.poll(5, TimeUnit.SECONDS))
+                assertEquals("https://example.invalid/reference", intent.dataString)
+                assertTrue(intent.hasCategory(Intent.CATEGORY_BROWSABLE))
+                awaitLabel("links.org")
+                assertTrue(requests.isEmpty())
+            } finally {
+                instrumentation.removeMonitor(monitor)
+            }
+        }
+    }
+
+    @Test
+    fun t022_t023_readsUntrustedNoteWithLocalResourcesInSystemTheme() {
+        withFixtureTree { scenario ->
+            clickLabel("cases")
+            awaitLabel("big.org")
+            scrollToLabel("reading.org")
+            clickLabel("reading.org")
+            awaitArticle(scenario, """
+                (() => {
+                    const article = document.querySelector("article");
+                    if (!article?.querySelector("math msup")) return "waiting for final formula";
+                    if (window.orgProbe !== undefined ||
+                        article.querySelector("script, iframe, a, object, embed, [onclick], [onerror]")) return "active content";
+                    if (!article.textContent.includes("<script>window.orgProbe=2</script>") ||
+                        !article.textContent.includes("window.orgProbe = 4;") ||
+                        !article.querySelector(".math-inline code")?.textContent.includes("\\def")) return "missing literal";
+                    return article.querySelector("header")?.textContent;
+                })()
+            """.trimIndent(), "Чтение · 日本語 😀")
+
+            var dark = false
+            scenario.onActivity { activity ->
+                val mode = activity.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
+                dark = mode == Configuration.UI_MODE_NIGHT_YES
+                val web = activity.findViewById<WebView>(R.id.frontend_webview)
+                assertTrue(web.settings.blockNetworkLoads)
+                assertTrue(!web.settings.allowFileAccess && !web.settings.allowContentAccess)
+            }
+            val background = if (dark) "rgb(22, 20, 27)" else "rgb(251, 248, 255)"
+            awaitArticle(scenario, """
+                (() => {
+                    const root = document.documentElement;
+                    if (root.scrollWidth > root.clientWidth) return "horizontal overflow";
+                    if (matchMedia("(prefers-color-scheme: dark)").matches !== $dark) return "wrong theme";
+                    if (document.images.length !== 1 || document.images[0].naturalWidth !== 48 ||
+                        !document.images[0].src.startsWith(location.origin + "/images/")) return "missing local image";
+                    const urls = performance.getEntriesByType("resource").map(entry => entry.name);
+                    if (urls.some(url => !url.startsWith(location.origin + "/"))) return "external resource";
+                    if (!urls.some(url => url.endsWith(".woff2")) ||
+                        !Array.from(document.fonts).some(f => f.family.startsWith("KaTeX") && f.status === "loaded"))
+                        return "missing local font";
+                    return getComputedStyle(root).backgroundColor;
+                })()
+            """.trimIndent(), background)
+        }
+    }
+
+    // WebView must produce a trusted click. Use the actual DOM bounds at the current density.
+    private fun tapLink(scenario: ActivityScenario<MainActivity>, label: String) {
+        val quoted = JSONObject.quote(label)
+        awaitArticle(scenario, """
+            (() => {
+                const link = Array.from(document.querySelectorAll("article [role=link]"))
+                    .find(node => node.firstChild.textContent === $quoted);
+                if (!link || !link.offsetWidth) return null;
+                link.scrollIntoView({block: "nearest"});
+                const rect = link.getBoundingClientRect();
+                window.tapPoint = [(rect.left + rect.width / 2) / innerWidth, (rect.top + rect.height / 2) / innerHeight];
+                return link.firstChild.textContent;
+            })()
+        """.trimIndent(), label)
+        val sent = CountDownLatch(1)
+        scenario.onActivity { activity ->
+            val web = activity.findViewById<WebView>(R.id.frontend_webview)
+            web.evaluateJavascript("window.tapPoint") { value ->
+                val point = JSONArray(value)
+                val x = point.getDouble(0).toFloat() * web.width
+                val y = point.getDouble(1).toFloat() * web.height
+                val now = SystemClock.uptimeMillis()
+                for (action in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) {
+                    val event = MotionEvent.obtain(now, SystemClock.uptimeMillis(), action, x, y, 0)
+                    web.dispatchTouchEvent(event)
+                    event.recycle()
+                }
+                sent.countDown()
+            }
+        }
+        assertTrue(sent.await(5, TimeUnit.SECONDS))
+    }
+
     private fun awaitReading(scenario: ActivityScenario<MainActivity>, selector: String, expected: String) {
-        val deadline = SystemClock.elapsedRealtime() + 15_000
-        val responses = LinkedBlockingQueue<String>()
         val script = """
             (() => {
                 if (!window.orgNotes || window !== window.top ||
                     location.origin !== "https://appassets.androidplatform.net" ||
-                    document.querySelector("main script, main iframe, main img, main a, main [style]")) return null;
+                    document.querySelector("main script, main iframe, main img, main a, main [style]:not(.katex *)")) return null;
                 return document.querySelector("main article $selector")?.textContent;
             })()
         """.trimIndent()
+        awaitArticle(scenario, script, expected)
+    }
+
+    private fun awaitArticle(scenario: ActivityScenario<MainActivity>, script: String, expected: String) {
+        val deadline = SystemClock.elapsedRealtime() + 15_000
+        val responses = LinkedBlockingQueue<String>()
+        var response: String? = null
         while (SystemClock.elapsedRealtime() < deadline) {
             scenario.onActivity { activity ->
                 val web = activity.findViewById<WebView>(R.id.frontend_webview)
@@ -230,13 +444,13 @@ class FolderSelectionTest {
                     web.evaluateJavascript(script) { responses.offer(it ?: "null") }
                 }
             }
-            val response = responses.poll(150, TimeUnit.MILLISECONDS)
+            response = responses.poll(150, TimeUnit.MILLISECONDS)
             if (response != null && JSONTokener(response).nextValue() == expected &&
                 string(R.string.loading_note) !in visibleLabels()
             ) return
             SystemClock.sleep(100)
         }
-        error("The active document WebView did not display the expected reading element: $selector")
+        error("The active document WebView expected $expected, received $response")
     }
 
     private fun string(id: Int) = InstrumentationRegistry.getInstrumentation().targetContext.getString(id)

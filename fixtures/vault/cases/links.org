@@ -10,3 +10,4 @@
 [[file:../assets/sample.webp]]
 [[file:../assets/animation.gif]]
 [[file:../assets/missing.png]]
+[[file:../assets/Схема 画像.png]]

@@ -29,4 +29,6 @@
     <string name="note_too_large">This note exceeds the reading size limit.</string>
     <string name="note_unavailable">Cannot read this note from the selected folder.</string>
     <string name="bridge_unsupported">Update Android System WebView to open notes securely.</string>
+    <string name="link_unavailable">Cannot open the linked note.</string>
+    <string name="browser_unavailable">Cannot open this link in a browser.</string>
 </resources>

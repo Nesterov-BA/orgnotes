@@ -13,6 +13,8 @@ const fixtures = await loadFiles().catch(error => {
 });
 const files = mountFiles(fixtures, fixture, tree);
 let receive: (message: HostMessage) => void;
+const images = new Map(fixtures.filter(file => file.image).map(file => [file.path, file.image]));
+let parents: string[] = [];
 let sequence = 0;
 let sessionId = "";
 let requestNumber = 0;
@@ -20,10 +22,30 @@ let requestNumber = 0;
 function openFixture(): void {
     sessionId = String(++sequence);
     mode.selectedIndex = 0;
-    receive({ type: "openDocument", sessionId, ...files.current() });
+    const { path, name, text } = files.current();
+    parents = path.split("/").slice(0, -1);
+    receive({ type: "openDocument", sessionId, name, text, depth: parents.length });
+}
+
+function resolvedPath(target: { depth: number; names: string[] }) {
+    return [...parents.slice(0, target.depth), ...target.names].join("/");
 }
 
 const transport: HostTransport = {
+    openNote(target) {
+        const path = resolvedPath(target);
+        for (const [id, note] of files.notes) {
+            if (note.path !== path) continue;
+            fixture.value = id;
+            openFixture();
+            root.scrollIntoView({ block: "start" });
+            return true;
+        }
+        return false;
+    },
+    imageUrl(target) {
+        return images.get(resolvedPath(target));
+    },
     connect(receiver) {
         receive = receiver;
     },

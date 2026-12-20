@@ -2,6 +2,7 @@ import "katex/dist/katex.min.css";
 import "./app.css";
 import type { HostTransport } from "./transport";
 import { renderReading } from "./reader";
+import { resolveImagePath } from "./images";
 
 export function mountApp(root: HTMLElement, host?: HostTransport): void {
     root.innerHTML = `
@@ -21,6 +22,26 @@ export function mountApp(root: HTMLElement, host?: HostTransport): void {
     const editor = documentPanel.querySelector("textarea")!;
     const status = documentPanel.querySelector('[role="status"]')!;
     let source = "";
+    let depth = 0;
+    function imageUrl(path: string) {
+        const target = resolveImagePath(path, depth);
+        return target && host?.imageUrl(target);
+    }
+
+    function showReading() {
+        renderReading(reading, source, {
+            depth, imageUrl,
+            onLink(target) {
+                if (target.kind === "external") {
+                    window.open(target.url, "_blank", "noopener,noreferrer");
+                } else if (!host?.openNote(target.relative)) {
+                    status.textContent = "Cannot open the linked note.";
+                    status.scrollIntoView({ block: "nearest" });
+                }
+            },
+        });
+    }
+
     editor.addEventListener("input", () => { source = editor.value; });
     let sessionId: string | undefined;
 
@@ -29,8 +50,9 @@ export function mountApp(root: HTMLElement, host?: HostTransport): void {
             sessionId = message.sessionId;
             name.textContent = message.name;
             source = message.text;
+            depth = message.depth;
             editor.value = source;
-            renderReading(reading, source);
+            showReading();
             mode.textContent = "Reading";
             reading.hidden = false;
             editor.hidden = true;
@@ -45,7 +67,7 @@ export function mountApp(root: HTMLElement, host?: HostTransport): void {
                 mode.textContent = message.mode;
                 reading.hidden = message.mode !== "Reading";
                 editor.hidden = message.mode === "Reading";
-                if (!reading.hidden) renderReading(reading, source);
+                if (!reading.hidden) showReading();
                 break;
             case "requestSnapshot":
                 host.send({ type: "snapshot", sessionId, requestId: message.requestId, text: source });

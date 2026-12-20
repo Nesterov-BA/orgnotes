@@ -19,18 +19,25 @@ internal enum class LineEndings { NONE, LF, CRLF, CR, MIXED }
 // Bound the in-memory copy even when the provider cannot report a reliable size.
 private const val MAX_NOTE_BYTES = 8 * 1024 * 1024
 
-internal suspend fun readUtf8(input: InputStream): DocumentResult<NoteSource> {
+internal suspend fun readBounded(input: InputStream, limit: Int): DocumentResult<ByteArray> {
     val output = ByteArrayOutputStream()
     val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
     while (true) {
         currentCoroutineContext().ensureActive()
         val count = input.read(buffer)
         if (count < 0) break
-        if (count > MAX_NOTE_BYTES - output.size()) return DocumentResult.Error.TOO_LARGE
+        if (count > limit - output.size()) return DocumentResult.Error.TOO_LARGE
         output.write(buffer, 0, count)
     }
 
-    val bytes = output.toByteArray()
+    return DocumentResult.Success(output.toByteArray())
+}
+
+internal suspend fun readUtf8(input: InputStream): DocumentResult<NoteSource> {
+    val bytes = when (val result = readBounded(input, MAX_NOTE_BYTES)) {
+        is DocumentResult.Error -> return result
+        is DocumentResult.Success -> result.value
+    }
     val bom = bytes.size >= 3 && bytes[0] == 0xef.toByte() &&
         bytes[1] == 0xbb.toByte() && bytes[2] == 0xbf.toByte()
     val offset = if (bom) 3 else 0

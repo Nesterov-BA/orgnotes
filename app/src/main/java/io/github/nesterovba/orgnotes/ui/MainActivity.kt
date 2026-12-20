@@ -4,6 +4,7 @@ import android.app.Activity
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.os.Bundle
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
@@ -36,10 +37,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.net.toUri
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.nesterovba.orgnotes.R
 import io.github.nesterovba.orgnotes.data.FolderState
 import io.github.nesterovba.orgnotes.session.FolderViewModel
+import io.github.nesterovba.orgnotes.web.LinkTarget
 import io.github.nesterovba.orgnotes.web.createFrontendWebView
 
 class MainActivity : ComponentActivity() {
@@ -63,6 +66,17 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private fun openBrowser(link: LinkTarget.External) {
+        val intent = Intent(Intent.ACTION_VIEW, link.url.toUri()).addCategory(Intent.CATEGORY_BROWSABLE)
+        try {
+            startActivity(intent)
+        } catch (e: ActivityNotFoundException) {
+            Toast.makeText(this, R.string.browser_unavailable, Toast.LENGTH_LONG).show()
+        } catch (e: SecurityException) {
+            Toast.makeText(this, R.string.browser_unavailable, Toast.LENGTH_LONG).show()
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
@@ -76,8 +90,15 @@ class MainActivity : ComponentActivity() {
                 Surface(modifier = Modifier.fillMaxSize()) {
                     Column(Modifier.safeDrawingPadding()) {
                         val selected = note
-                        if (selected != null && state.folder is FolderState.Open) {
-                            NotePanel(selected, folders::closeNote, folders::refresh)
+                        val folder = state.folder
+                        if (selected != null && folder is FolderState.Open) {
+                            val images = remember(folder.uri, selected.entry) { folders.imagesFor(folder, selected.entry) }
+                            NotePanel(selected, images, folders::closeNote, folders::refresh) { link ->
+                                when (link) {
+                                    is LinkTarget.Note -> folders.followNote(selected.entry, link.path)
+                                    is LinkTarget.External -> openBrowser(link)
+                                }
+                            }
                         } else if (selected != null && state.folder == FolderState.Checking) {
                             Text(stringResource(R.string.checking_folder), Modifier.padding(16.dp))
                         } else {

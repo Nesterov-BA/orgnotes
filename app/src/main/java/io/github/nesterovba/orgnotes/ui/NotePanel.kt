@@ -23,14 +23,25 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.webkit.WebViewFeature
 import io.github.nesterovba.orgnotes.R
 import io.github.nesterovba.orgnotes.data.DocumentResult
+import io.github.nesterovba.orgnotes.data.NoteImages
 import io.github.nesterovba.orgnotes.data.NoteSource
 import io.github.nesterovba.orgnotes.session.OpenNote
+import io.github.nesterovba.orgnotes.web.BridgeSession
+import io.github.nesterovba.orgnotes.web.ImageRequests
+import io.github.nesterovba.orgnotes.web.LinkTarget
 import io.github.nesterovba.orgnotes.web.attachDocumentBridge
 import io.github.nesterovba.orgnotes.web.createFrontendWebView
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.job
 
 @Composable
-internal fun NotePanel(note: OpenNote, close: () -> Unit, refresh: () -> Unit) {
+internal fun NotePanel(
+    note: OpenNote,
+    images: NoteImages,
+    close: () -> Unit,
+    refresh: () -> Unit,
+    onLink: (LinkTarget) -> Unit,
+) {
     Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
         Row {
             TextButton(onClick = close) { Text(stringResource(R.string.back_to_files)) }
@@ -39,6 +50,9 @@ internal fun NotePanel(note: OpenNote, close: () -> Unit, refresh: () -> Unit) {
             }
         }
         Text(note.entry.name, style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(bottom = 12.dp))
+        if (note.linkError != null) {
+            Text(stringResource(R.string.link_unavailable), color = MaterialTheme.colorScheme.error)
+        }
         when (val result = note.result) {
             null -> Text(stringResource(R.string.loading_note))
             is DocumentResult.Error -> {
@@ -56,8 +70,8 @@ internal fun NotePanel(note: OpenNote, close: () -> Unit, refresh: () -> Unit) {
                 val text = result.value.text
                 if (text.isEmpty()) {
                     Text(stringResource(R.string.empty_note))
-                } else key(note.entry.id, result.value.sha256) {
-                    DocumentView(result.value)
+                } else key(note.entry.id, note.entry.parents, result.value.sha256) {
+                    DocumentView(result.value, images, onLink)
                 }
             }
         }
@@ -65,7 +79,7 @@ internal fun NotePanel(note: OpenNote, close: () -> Unit, refresh: () -> Unit) {
 }
 
 @Composable
-private fun DocumentView(source: NoteSource) {
+private fun DocumentView(source: NoteSource, images: NoteImages, onLink: (LinkTarget) -> Unit) {
     val supported = remember { WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER) }
     if (!supported) {
         Text(stringResource(R.string.bridge_unsupported))
@@ -92,8 +106,10 @@ private fun DocumentView(source: NoteSource) {
     AndroidView(
         modifier = Modifier.fillMaxSize().alpha(if (opened) 1f else 0f),
         factory = { context ->
-            createFrontendWebView(context, configure = {
-                attachDocumentBridge(source, scope) { opened = true }
+            val session = BridgeSession(source.sha256)
+            val requests = ImageRequests(session, images, scope.coroutineContext.job)
+            createFrontendWebView(context, images = requests, configure = {
+                attachDocumentBridge(source, session, images.depth, scope, onLink) { opened = true }
             }) { failed = true }
         },
         onRelease = { it.destroy() },

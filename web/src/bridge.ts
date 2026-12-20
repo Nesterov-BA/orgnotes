@@ -11,7 +11,10 @@ function record(value: unknown, keys: string[]): value is Record<string, unknown
 
 const maxBytes = 8 * 1024 * 1024;
 
-export function connectDocument(port: AndroidPort, render: (text: string) => void): void {
+export function connectDocument(
+    port: AndroidPort,
+    render: (text: string, sessionId: string, depth: number, activate: (target: string) => void) => void,
+): void {
     const random = crypto.getRandomValues(new Uint8Array(16));
     const requestId = Array.from(random, byte => byte.toString(16).padStart(2, "0")).join("");
     let opened = false;
@@ -27,14 +30,19 @@ export function connectDocument(port: AndroidPort, render: (text: string) => voi
             || message.version !== 1 || message.type !== "openDocument"
             || message.requestId !== requestId || typeof message.sessionId !== "string"
             || !/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/.test(message.sessionId)
-            || !record(message.payload, ["text", "revision"])) return;
-        const { text, revision } = message.payload;
-        if (typeof text !== "string" || text.length > maxBytes
+            || !record(message.payload, ["text", "revision", "depth"])) return;
+        const { text, revision, depth } = message.payload;
+        if (typeof depth !== "number" || !Number.isSafeInteger(depth) || depth < 0
+            || typeof text !== "string" || text.length > maxBytes
             || new TextEncoder().encode(text).length > maxBytes
             || typeof revision !== "string" || !/^[0-9a-f]{64}$/.test(revision)) return;
 
         opened = true;
-        render(text);
+        render(text, message.sessionId, depth, target => {
+            port.postMessage(JSON.stringify({
+                version: 1, type: "linkActivated", requestId, sessionId: message.sessionId, target,
+            }));
+        });
         port.postMessage(JSON.stringify({
             version: 1, type: "opened", requestId, sessionId: message.sessionId, revision,
         }));

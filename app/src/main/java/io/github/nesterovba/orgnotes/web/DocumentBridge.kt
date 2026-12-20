@@ -17,11 +17,13 @@ import org.json.JSONObject
 
 internal fun WebView.attachDocumentBridge(
     source: NoteSource,
+    session: BridgeSession,
+    depth: Int,
     scope: CoroutineScope,
+    onLink: (LinkTarget) -> Unit,
     onOpened: () -> Unit,
 ) {
     if (!WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) return
-    val session = BridgeSession(source.sha256)
     WebViewCompat.addWebMessageListener(this, "orgNotes", setOf(FRONTEND_ORIGIN)) {
             _, message, origin, mainFrame, reply ->
         if (message.type != WebMessageCompat.TYPE_STRING) return@addWebMessageListener
@@ -34,12 +36,19 @@ internal fun WebView.attachDocumentBridge(
                         .put("type", "openDocument")
                         .put("requestId", fields.getValue("requestId"))
                         .put("sessionId", session.sessionId)
-                        .put("payload", JSONObject().put("revision", source.sha256).put("text", source.text))
+                        .put("payload", JSONObject()
+                            .put("revision", source.sha256)
+                            .put("text", source.text)
+                            .put("depth", depth))
                         .toString()
                 }
                 reply.postMessage(json)
             }
             BridgeSession.Action.DISPLAY -> onOpened()
+            BridgeSession.Action.LINK -> {
+                val target = parseLinkTarget(fields.getValue("target"), depth) ?: return@addWebMessageListener
+                scope.launch { onLink(target) }
+            }
             BridgeSession.Action.IGNORE -> Unit
         }
     }
@@ -47,7 +56,7 @@ internal fun WebView.attachDocumentBridge(
 
 // Web requests are small control messages. Only version is numeric.
 internal fun parseBridgeMessage(raw: String): Map<String, String>? {
-    if (raw.length > 512) return null
+    if (raw.length > 4608) return null
     val fields = mutableMapOf<String, String>()
     try {
         JsonReader(StringReader(raw)).use { reader ->
@@ -67,5 +76,6 @@ internal fun parseBridgeMessage(raw: String): Map<String, String>? {
     } catch (e: IllegalStateException) {
         return null
     }
+    if (raw.length > 512 && fields["type"] != "linkActivated") return null
     return fields
 }

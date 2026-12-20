@@ -1,4 +1,4 @@
-type Fixture = { path: string; text?: string | null };
+type Fixture = { path: string; image?: string; text?: string | null };
 
 export async function loadFiles() {
     const response = await fetch("/harness/fixtures.json");
@@ -8,7 +8,7 @@ export async function loadFiles() {
 
 export function mountFiles(files: Fixture[], select: HTMLSelectElement, root: HTMLElement) {
     const links = new Map<string, HTMLButtonElement>();
-    const notes = new Map<string, { name: string; text: string }>();
+    const notes = new Map<string, { path: string; name: string; text: string }>();
 
     function render(parent: HTMLElement, prefix: string) {
         const folders = new Set<string>();
@@ -44,7 +44,7 @@ export function mountFiles(files: Fixture[], select: HTMLSelectElement, root: HT
                 continue;
             }
             const id = path === "日本語/文法.org" ? "sample" : path === "cases/big.org" ? "long" : path;
-            notes.set(id, { name, text });
+            notes.set(id, { path, name, text });
             links.set(id, button);
             select.add(new Option(path, id));
             button.onclick = () => {
