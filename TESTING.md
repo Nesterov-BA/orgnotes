@@ -72,7 +72,7 @@ npm run test:e2e
 npm run test:e2e:ui
 ```
 
-`npm test` запускает Vitest один раз, `npm run test:watch` повторяет тесты при изменениях. На CachyOS можно использовать проверенный системный Chromium через `PLAYWRIGHT_CHROMIUM_EXECUTABLE=/usr/bin/chromium npm run test:e2e`. Playwright запускает Vite на loopback и проверяет T-002, T-008, T-013 и T-014. Для проверки HMR открыть тестовую заметку и изменить CSS и общий TypeScript-модуль в отдельной копии `web/`, затем проверить обновление интерфейса в открытой вкладке.
+`npm test` запускает Vitest один раз, `npm run test:watch` повторяет тесты при изменениях. На CachyOS можно использовать проверенный системный Chromium через `PLAYWRIGHT_CHROMIUM_EXECUTABLE=/usr/bin/chromium npm run test:e2e`. Playwright запускает Vite на loopback и проверяет T-002, T-008 и T-013 — T-021. Для проверки HMR открыть тестовую заметку и изменить CSS и общий TypeScript-модуль в отдельной копии `web/`, затем проверить обновление интерфейса в открытой вкладке.
 
 
 ```bash
@@ -172,6 +172,40 @@ JVM-часть T-011 проверяет сброс кеша раскрытых �
 
 T-014 проверяет текст неизвестных конструкций, drawers и комментариев, отбрасывание HTML-атрибутов и вывод export-блока как текста. После Reading → Source → Reading снимок сверяется с текстом из манифеста браузерного режима, включая смешанные окончания и CRLF. На AVD выполнить P1-02 с `safRepositoryFolder`. Тест T-012 дополнительно открывает `markup.org` и сверяет таблицу и блок кода в WebView. Проверить хеши исходных файлов, включая BOM, по инструкции P1-02.
 
+### P2-03 — формулы KaTeX
+
+В `web/` выполнить `npm test` и `npm run test:e2e`. T-015 проверяет пять формул из `cases/math.org`, экранированные доллары, код, загрузку локальных шрифтов и сохранение текста при смене режима. T-016 проверяет MathML и сравнивает интеграл и матрицу с эталоном `tests/e2e/math.spec.ts-snapshots/integral-matrix-linux.png` на ширине 360 пикселей в светлой теме. Обе границы длинной формулы должны быть доступны прокруткой внутри выражения. T-017 проверяет `cases/broken-math.org`, соседние формулы, рекурсивный макрос и отсутствие активных ссылок и изображений из TeX.
+
+На AVD повторить P1-02 с аргументом `safRepositoryFolder`. Тест `t015_t017_rendersMathAndIsolatesInvalidFormulasOffline` открывает обе заметки в WebView и проверяет исходный TeX двух ошибочных формул, следующий заголовок, символ α и корень в MathML. После прогона сверить хеши тестовой копии.
+
+### P2-04 — локальные изображения
+
+В `web/` выполнить `npm test` и `npm run test:e2e`. В браузерном режиме открыть `cases/links.org`. T-018 сверяет размеры пяти загруженных изображений, включая `Схема 画像.png`, и сообщение об отсутствующем файле. Отдельно проверяется ошибка декодирования. T-019 проверяет пути с выходом за корень, закодированные компоненты и внешние ссылки. Запросов к внешним ресурсам быть не должно.
+
+Из корня выполнить `./gradlew :app:testDebugUnitTest`. На AVD повторить P1-02 со свежей копией всех 23 файлов и аргументом `safRepositoryFolder`. Android-тесты открывают `links.org` через SAF, сверяют ширину изображений в WebView, проверяют MIME и отказ для SVG под видом PNG. Дополнительно тест запрашивает запрещённые пути и чужую сессию напрямую у обработчика WebView. Сверить хеши копии по инструкции P1-02.
+
+### P2-05 — переходы по ссылкам
+
+В `web/` выполнить `npm test` и `npm run test:e2e`, из корня — `./gradlew :app:testDebugUnitTest`. На AVD повторить P1-02 с аргументом `safRepositoryFolder`. После навигации сверить хеши всех 23 файлов.
+
+T-020 проверяет переходы от `cases/links.org` к `Mathematics/Algebra/Groups.org`, затем в `Rings.org`, обратно по ссылке с `::#group-definition` и в `Mathematics/Topology/Groups.org`. У одноимённых файлов различаются заголовки. Отдельно проверяются пробелы, Unicode, сохранение открытой статьи при ошибке, отклонение устаревших сообщений и запоздалых результатов.
+
+T-021 проверяет внешний адрес `https://example.invalid/reference`. Программный вызов `click()` не должен открывать адрес. Playwright перехватывает запрос новой вкладки после нажатия. На Android тест отправляет касание в WebView и перехватывает `ACTION_VIEW` через `ActivityMonitor`, без запуска стороннего приложения. В `hostile.org` схемы `javascript:`, `data:` и пути вне дерева не должны создавать активных ссылок.
+
+### P2-06 — безопасность, темы и работа без сети
+
+В `web/` выполнить `npm test` и `npm run test:e2e`. Общая заметка `cases/reading.org` содержит HTML export, встроенный HTML, атрибуты, блок Org Babel, недоверенные команды TeX и рекурсивный макрос. T-022 проверяет, что маркеры остаются текстом, код не исполняется и следующая формула отображается. T-023 переключает темы при ширине 320 CSS px. После загрузки тестовой страницы Playwright отключает сеть браузера и отдаёт PNG и шрифты с диска. Проверяются отсутствие других запросов, горизонтального переполнения страницы и контраст текста не ниже 4,5 к 1 на выбранных элементах.
+
+На отдельном AVD подготовить папку по P1-02. Запомнить исходные настройки сети, размера экрана и темы. Включить авиарежим и отключить Wi-Fi. Убедиться через `adb shell dumpsys connectivity`, что активной сети нет. Повторить проверку в светлой и тёмной теме (`adb shell cmd uimode night no` и `adb shell cmd uimode night yes`). При плотности 440 dpi для ширины 320 dp использовать `adb shell wm size 880x1760`.
+
+```bash
+./gradlew :app:connectedDebugAndroidTest \
+  "-Pandroid.testInstrumentationRunnerArguments.safRepositoryFolder=$folder" \
+  "-Pandroid.testInstrumentationRunnerArguments.class=io.github.nesterovba.orgnotes.FolderSelectionTest#t022_t023_readsUntrustedNoteWithLocalResourcesInSystemTheme"
+```
+
+Тест сопоставляет системную тему с WebView, проверяет Unicode, изоляцию HTML и TeX, загрузку локального PNG, шрифта KaTeX и адреса ресурсов. После прогонов сверить копии с манифестом по P1-02 и восстановить исходные настройки AVD.
+
 ## 4. Структура и тестовые данные
 
 ```text
@@ -195,6 +229,7 @@ fixtures/vault/
   日本語/文法.org
   Русский язык/заметка с пробелами.org
   assets/diagram.png
+  assets/Схема 画像.png
   assets/photo.jpg
   assets/sample.webp
   assets/animation.gif
@@ -204,13 +239,14 @@ fixtures/vault/
   cases/links.org
   cases/unknown-syntax.org
   cases/hostile.org
+  cases/reading.org
   cases/utf8-bom-crlf.org
   cases/mixed-eol.org
   cases/invalid-utf8.org
   cases/big.org
 ```
 
-`Groups.org` должен иметь `#+TITLE`, отличный от имени; одноимённые документы в разных папках. Добавить валидные и битые ссылки, вложенные списки, Org tables, src blocks, properties/drawers, comments, Unicode (включая emoji/surrogate pairs), TeX inline/display и экранированные доллары. `hostile.org`: безвредные тестовые payload для XSS, javascript/data URL, traversal, remote image; тест проверяет отсутствие исполнения/запросов. Не использовать реальные личные заметки. Для записи каждый тест создаёт изолированную копию; бинарные fixtures защитить от нормализации Git (например, соответствующим `.gitattributes`); оригиналы сравнивать по SHA-256. Обычные fixtures хранятся в Git. `python fixtures/generate_big.py` детерминированно пересоздаёт `big.org`. Для проверки хешей на Linux выполнить `(cd fixtures && sha256sum --check SHA256SUMS)`. При намеренном изменении fixtures обновить соответствующие строки манифеста. В браузерном режиме доступны все 16 корректных UTF-8 заметок из манифеста. Файл `invalid-utf8.org` виден, но отключён. В папке `assets` нет заметок.
+`Groups.org` должен иметь `#+TITLE`, отличный от имени; одноимённые документы в разных папках. Добавить валидные и битые ссылки, вложенные списки, Org tables, src blocks, properties/drawers, comments, Unicode (включая emoji/surrogate pairs), TeX inline/display и экранированные доллары. `hostile.org`: безвредные тестовые payload для XSS, javascript/data URL, traversal, remote image; тест проверяет отсутствие исполнения/запросов. Не использовать реальные личные заметки. Для записи каждый тест создаёт изолированную копию; бинарные fixtures защитить от нормализации Git (например, соответствующим `.gitattributes`); оригиналы сравнивать по SHA-256. Обычные fixtures хранятся в Git. `python fixtures/generate_big.py` детерминированно пересоздаёт `big.org`. Для проверки хешей на Linux выполнить `(cd fixtures && sha256sum --check SHA256SUMS)`. При намеренном изменении fixtures обновить соответствующие строки манифеста. В браузерном режиме доступны все 17 корректных UTF-8 заметок из манифеста. Файл `invalid-utf8.org` виден, но отключён. В папке `assets` нет заметок.
 
 ## 5. Каталог обязательных тестов
 
@@ -322,7 +358,46 @@ ID стабильны. В таблицах указаны целевые уро�
 | Перед релизным рубежом | Все применимые P0/P1, AVD integration, ручные сценарии из этапа |
 | Перед первым включением записи | T-005, T-027—T-037 на тестовых копиях, включая реальный провайдер и T-037 |
 
-CI провайдер не выбран. При необходимости GitHub Actions или другой CI: Linux runner для host/browser tests, отдельный runner с доступным KVM для Android integration. Кешировать зависимости по lockfile/Wrapper, не кешировать результаты как доказательство запуска; сохранять JUnit XML/HTML, Playwright trace/screenshots при падении и Android reports. Если Android runner недоступен, статус интеграции остаётся `NOT RUN`, а не `PASS`. Не вводить flaky retries как способ скрыть проблему. Порог покрытия можно установить после измерения baseline; на старте важнее все сценарии сохранности, чем произвольный процент.
+### GitHub Actions и выпуск APK
+
+[Workflow Android](.github/workflows/android.yml) запускается для pull request, push в `main`, вручную через **Actions → Android → Run workflow** и при [публикации GitHub Release](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#release), включая предварительный релиз. Один только тег или черновик релиза публикацию APK не запускает.
+
+На Ubuntu 24.04 сборка использует JDK 21, Node.js 26, Android SDK 37.2 и Build Tools 37.0.0. Gradle запускает `npm ci` и Vite, собирает обе конфигурации, выполняет JVM-тесты и lint. Затем проходят typecheck, Vitest, отдельная сборка Vite и Playwright. [Проверка T-055](.github/verify_apk.py) сверяет веб-ресурсы release APK с `web/dist` и отклоняет отладочную сборку и разрешение INTERNET. При сбое сохраняются доступные отчёты и трассировки. Инструментальные тесты и проверку обновления на AVD с KVM выполнять отдельно. Не считать их пройденными по результату CI.
+
+Кешировать зависимости по lockfile и Gradle Wrapper. Не использовать кешированные результаты вместо проверок и не скрывать нестабильные тесты повторами. Если Android runner недоступен, статус интеграции остаётся `NOT RUN`. Порог покрытия можно установить после измерения исходного уровня.
+
+#### Настройка подписи
+
+Хранить постоянный ключ вне репозитория и сохранить резервную копию вместе с данными для восстановления доступа. Для уже выпущенного приложения использовать прежний ключ [подписи Android](https://developer.android.com/studio/publish/app-signing). Если ключа ещё нет, создать его один раз. Команды для Linux выполняются из клона проекта после авторизации в GitHub CLI. `keytool` запросит пароль и сведения для сертификата.
+
+```bash
+umask 077
+keytool -genkeypair -keystore "$HOME/orgnotes-release.p12" -storetype PKCS12 \
+  -alias orgnotes -keyalg RSA -keysize 3072 -validity 10000
+base64 -w 0 "$HOME/orgnotes-release.p12" | gh secret set ANDROID_KEYSTORE_BASE64
+gh secret set ANDROID_KEYSTORE_PASSWORD
+```
+
+В последней команде ввести тот же пароль. Вместо [GitHub CLI](https://cli.github.com/manual/gh_secret_set) можно использовать **Settings → Secrets and variables → Actions → New repository secret**.
+
+| Секрет | Значение |
+| --- | --- |
+| `ANDROID_KEYSTORE_BASE64` | Хранилище ключа в Base64 без переносов строк |
+| `ANDROID_KEYSTORE_PASSWORD` | Пароль хранилища |
+| `ANDROID_KEY_ALIAS` | Только если имя ключа отличается от `orgnotes` |
+| `ANDROID_KEY_PASSWORD` | Только если пароль ключа отличается от пароля хранилища |
+
+#### Порядок выпуска
+
+1. Обновить `versionName` и увеличить `versionCode` в `app/build.gradle.kts`. Версии задаются в Gradle независимо от имени тега. Убедиться, что изменения и workflow входят в коммит релиза.
+2. Создать GitHub Release с описанием изменений для проверенного коммита и нажать **Publish release**. Для добавления файла после публикации требуются изменяемые релизы и разрешение `contents: write` у задания `publish`. Для [неизменяемых релизов](https://docs.github.com/en/code-security/concepts/supply-chain-security/immutable-releases) вложения требуется готовить до публикации.
+3. После успешной сборки Actions хранит артефакт `unsigned-apk` семь дней. Только для события релиза отдельное задание без checkout подписывает его через [apksigner](https://developer.android.com/tools/apksigner), проверяет подпись и [прикрепляет](https://cli.github.com/manual/gh_release_upload) `OrgNotes.apk` к этому же релизу. Существующее вложение с тем же именем не перезаписывается. При ошибке подписи исправить секреты и повторить неудавшееся задание, пока доступен артефакт.
+4. Для установки скачать подписанный `OrgNotes.apk`, проверить сертификат и установить на тестовое устройство с включённым ADB. При обновлении сверить сертификат с предыдущей версией. Если на устройстве установлена debug-сборка с другой подписью, использовать отдельный AVD.
+
+```bash
+"$ANDROID_HOME/build-tools/37.0.0/apksigner" verify --verbose --print-certs OrgNotes.apk
+adb install -r OrgNotes.apk
+```
 
 ## 8. Ручная проверка и критерии приёмки
 
