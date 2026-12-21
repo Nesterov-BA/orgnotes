@@ -42,12 +42,12 @@ import androidx.core.net.toUri
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.nesterovba.orgnotes.R
 import io.github.nesterovba.orgnotes.data.FolderState
+import io.github.nesterovba.orgnotes.session.EditorSession
 import io.github.nesterovba.orgnotes.session.FolderViewModel
 import io.github.nesterovba.orgnotes.web.LinkTarget
 import io.github.nesterovba.orgnotes.web.createFrontendWebView
 
 class MainActivity : ComponentActivity() {
-    private var modified by mutableStateOf(false)
     private val folders by viewModels<FolderViewModel>()
     private val picker = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         if (result.resultCode == Activity.RESULT_OK) {
@@ -57,7 +57,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
-        if (!modified) folders.refresh()
+        folders.refresh()
     }
 
     private fun chooseFolder() {
@@ -86,16 +86,12 @@ class MainActivity : ComponentActivity() {
             val state by folders.state.collectAsStateWithLifecycle()
             val note by folders.note.collectAsStateWithLifecycle()
             val treeList = rememberLazyListState()
-            var pending by remember { mutableStateOf<(() -> Unit)?>(null) }
-            fun leave(action: () -> Unit) {
-                if (modified) pending = action else action()
+            var pending by remember(note?.openingId) { mutableStateOf<(() -> Unit)?>(null) }
+            fun leave(action: (EditorSession?) -> Unit) {
+                val editor = folders.note.value?.editor
+                if (editor?.dirty == true) pending = { action(editor) } else action(null)
             }
-            val close = {
-                leave {
-                    modified = false
-                    folders.closeNote()
-                }
-            }
+            val close = { leave(folders::closeNote) }
             BackHandler(enabled = note != null, onBack = close)
             val colors = if (isSystemInDarkTheme()) darkColorScheme() else lightColorScheme()
             MaterialTheme(colorScheme = colors) {
@@ -121,14 +117,15 @@ class MainActivity : ComponentActivity() {
                         val folder = state.folder
                         if (selected != null && folder is FolderState.Open) {
                             val images = remember(folder.uri, selected.entry) { folders.imagesFor(folder, selected.entry) }
-                            NotePanel(selected, images, modified, close, refresh = {
-                                leave {
-                                    modified = false
-                                    folders.refresh()
-                                }
-                            }, onDirty = { modified = it }) { link ->
+                            NotePanel(
+                                selected, images, close, refresh = { leave(folders::refresh) },
+                                onOpened = { folders.attachEditor(selected.openingId, it) },
+                                onChange = folders::editorChanged,
+                            ) { sessionId, link ->
+                                val active = folders.note.value
+                                if (active?.editor?.id != sessionId) return@NotePanel
                                 when (link) {
-                                    is LinkTarget.Note -> leave { folders.followNote(selected.entry, link.path) }
+                                    is LinkTarget.Note -> leave { folders.followNote(active.entry, link.path, it) }
                                     is LinkTarget.External -> openBrowser(link)
                                 }
                             }

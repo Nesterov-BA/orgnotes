@@ -34,8 +34,9 @@ internal class FolderViewModel(application: Application) : AndroidViewModel(appl
     private var tree = FileTree(emptySet())
     private val pending = mutableMapOf<String?, Job>()
 
-    fun refresh() {
-        if (current.value.folder != FolderState.Checking) update { access.restore() }
+    fun refresh(discard: EditorSession? = null) {
+        if (current.value.folder == FolderState.Checking || !reader.prepareRefresh(discard)) return
+        update { access.restore() }
     }
 
     fun openNote(entry: TreeEntry) {
@@ -53,10 +54,10 @@ internal class FolderViewModel(application: Application) : AndroidViewModel(appl
         }
     }
 
-    fun followNote(from: TreeEntry, path: RelativePath) {
+    fun followNote(from: TreeEntry, path: RelativePath, discard: EditorSession?) {
         val folder = current.value.folder as? FolderState.Open ?: return
         val repository = DocumentRepository(getApplication<Application>().contentResolver, folder.uri)
-        reader.follow(from, resolve = {
+        reader.follow(from, discard = discard, resolve = {
             val parents = from.parents.map { it.toUri() }
             when (val result = repository.resolveRelative(parents, path)) {
                 is DocumentResult.Error -> result
@@ -75,7 +76,11 @@ internal class FolderViewModel(application: Application) : AndroidViewModel(appl
         entry.parents.map { it.toUri() },
     )
 
-    fun closeNote() = reader.close()
+    fun attachEditor(openingId: Long, sessionId: String) = reader.attach(openingId, sessionId)
+
+    fun editorChanged(editor: EditorSession) = reader.changed(editor)
+
+    fun closeNote(discard: EditorSession? = null) = reader.close(discard)
 
     fun select(uri: Uri?, flags: Int) {
         closeNote()

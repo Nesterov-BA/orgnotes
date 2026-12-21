@@ -14,7 +14,7 @@ const maxBytes = 8 * 1024 * 1024;
 export function connectDocument(
     port: AndroidPort,
     render: (text: string, sessionId: string, depth: number, activate: (target: string) => void,
-        changed: (dirty: boolean) => void) => void,
+        changed: (dirty: boolean, editorRevision: number) => void) => void,
 ): void {
     const random = crypto.getRandomValues(new Uint8Array(16));
     const requestId = Array.from(random, byte => byte.toString(16).padStart(2, "0")).join("");
@@ -43,9 +43,9 @@ export function connectDocument(
             port.postMessage(JSON.stringify({
                 version: 1, type: "linkActivated", requestId, sessionId: message.sessionId, target,
             }));
-        }, dirty => {
+        }, (dirty, editorRevision) => {
             port.postMessage(JSON.stringify({
-                version: 1, type: dirty ? "modified" : "restored", requestId, sessionId: message.sessionId,
+                version: 1, type: dirty ? "modified" : "restored", editorRevision, requestId, sessionId: message.sessionId,
             }));
         });
         port.postMessage(JSON.stringify({

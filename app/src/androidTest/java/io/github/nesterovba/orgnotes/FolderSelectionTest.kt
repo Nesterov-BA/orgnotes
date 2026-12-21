@@ -12,6 +12,8 @@ import android.view.MotionEvent
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputConnection
 import android.webkit.WebView
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ActivityScenario
 import androidx.test.platform.app.InstrumentationRegistry
@@ -127,9 +129,7 @@ class FolderSelectionTest {
             val original = bytes("Inbox.org")
             assertTrue(original.decodeToString().startsWith("#+TITLE: Входящие"))
             assertEquals(0, bytes("Empty.org").size)
-            clickLabel("cases")
-            scrollToLabel("invalid-utf8.org")
-            clickLabel("invalid-utf8.org")
+            openCase("invalid-utf8.org")
             awaitLabel(string(R.string.note_invalid_utf8))
             clickLabel(string(R.string.retry))
             awaitLabel(string(R.string.note_invalid_utf8))
@@ -209,9 +209,7 @@ class FolderSelectionTest {
             val id = DocumentsContract.getTreeDocumentId(tree) + "/cases/hostile.org"
             val uri = DocumentsContract.buildDocumentUriUsingTree(tree, id)
             val source = checkNotNull(resolver.openInputStream(uri)).bufferedReader().use { it.readText() }
-            clickLabel("cases")
-            scrollToLabel("hostile.org")
-            clickLabel("hostile.org")
+            openCase("hostile.org")
             awaitReading(scenario, "pre", source.substringAfter("\n\n").substringBefore("\n\n"))
             awaitArticle(scenario, """Array.from(document.querySelectorAll("article [role=link]"),
                 link => link.title).join(",")""", "https://example.invalid/image.png")
@@ -226,9 +224,7 @@ class FolderSelectionTest {
     @Test
     fun t015_t017_rendersMathAndIsolatesInvalidFormulasOffline() {
         withFixtureTree { scenario ->
-            clickLabel("cases")
-            scrollToLabel("broken-math.org")
-            clickLabel("broken-math.org")
+            openCase("broken-math.org")
             awaitReading(scenario, ".math-inline code", """\(\fixtureUnknownCommand{x}\)""")
             awaitReading(scenario, ".math-display code", "\\[\n\\frac{1}{\n\\]")
             awaitReading(scenario, "h1:last-of-type", "Следующий раздел")
@@ -243,9 +239,7 @@ class FolderSelectionTest {
     @Test
     fun t018_t019_loadsOnlyLocalImagesFromTheSelectedTree() {
         withFixtureTree { scenario ->
-            clickLabel("cases")
-            scrollToLabel("links.org")
-            clickLabel("links.org")
+            openCase("links.org")
             awaitArticle(scenario, """
                 (() => {
                     const images = Array.from(document.querySelectorAll("article img"));
@@ -283,9 +277,7 @@ class FolderSelectionTest {
     @Test
     fun t020_followsExactRelativeLinksAndKeepsTheSourceOnFailure() {
         withFixtureTree { scenario ->
-            clickLabel("cases")
-            scrollToLabel("links.org")
-            clickLabel("links.org")
+            openCase("links.org")
             tapLink(scenario, "Несуществующая заметка")
             awaitLabel(string(R.string.link_unavailable))
             awaitLabel("links.org")
@@ -321,9 +313,7 @@ class FolderSelectionTest {
             }
             instrumentation.addMonitor(monitor)
             try {
-                clickLabel("cases")
-                scrollToLabel("links.org")
-                clickLabel("links.org")
+                openCase("links.org")
                 awaitArticle(scenario, """
                     (() => {
                         const link = document.querySelector("article [role=link][title^='https:']");
@@ -349,10 +339,7 @@ class FolderSelectionTest {
     @Test
     fun t022_t023_readsUntrustedNoteWithLocalResourcesInSystemTheme() {
         withFixtureTree { scenario ->
-            clickLabel("cases")
-            awaitLabel("big.org")
-            scrollToLabel("reading.org")
-            clickLabel("reading.org")
+            openCase("reading.org")
             awaitArticle(scenario, """
                 (() => {
                     const article = document.querySelector("article");
@@ -399,19 +386,7 @@ class FolderSelectionTest {
             scrollToLabel("Inbox.org")
             clickLabel("Inbox.org")
             awaitReading(scenario, "header", "Входящие")
-            fun command(label: String) {
-                val quoted = JSONObject.quote(label)
-                awaitArticle(scenario, """
-                    (() => {
-                        const button = Array.from(document.querySelectorAll(".modes button, .editor-tools button"))
-                            .find(b => b.textContent === $quoted && !b.disabled);
-                        if (!button) return null;
-                        button.click();
-                        return "clicked";
-                    })()
-                """.trimIndent(), "clicked")
-            }
-            command("Source")
+            command(scenario, "Source")
             awaitArticle(scenario, """
                 (() => {
                     const editor = document.querySelector(".cm-content");
@@ -428,36 +403,37 @@ class FolderSelectionTest {
                     return editor.querySelector(".org-marker")?.textContent;
                 })()
             """.trimIndent(), "#+TITLE:")
-            tapWebPoint(scenario)
-            awaitArticle(scenario, "document.activeElement.matches('.cm-content').toString()", "true")
-            val input = LinkedBlockingQueue<InputConnection>()
-            val deadline = SystemClock.elapsedRealtime() + 5_000
-            while (input.isEmpty() && SystemClock.elapsedRealtime() < deadline) {
-                scenario.onActivity { activity ->
-                    val web = activity.findViewById<WebView>(R.id.frontend_webview)
-                    web.onCreateInputConnection(EditorInfo())?.let { input.offer(it) }
-                }
-                if (input.isEmpty()) SystemClock.sleep(100)
-            }
-            val connection = checkNotNull(input.poll()) { "WebView did not attach its IME connection" }
-            // WebView may run the IME connection on its own handler thread.
-            fun ime(action: InputConnection.() -> Boolean) {
-                val task = FutureTask { connection.action() }
-                (connection.handler ?: Handler(Looper.getMainLooper())).post(task)
-                assertTrue(task.get(5, TimeUnit.SECONDS))
-            }
+            val connection = tapEditor(scenario)
             val lines = """Array.from(document.querySelectorAll(".cm-line"), l => l.textContent).join("\n")"""
             val first = """document.querySelector(".cm-line")?.textContent"""
-            ime { setSelection(0, 0) }
-            ime { setComposingText("Прив", 1) }
-            awaitArticle(scenario, first, "Прив#+TITLE: Входящие")
-            ime { commitText("Привет ", 1) }
-            ime { setComposingText("にほん", 1) }
-            awaitArticle(scenario, first, "Привет にほん#+TITLE: Входящие")
-            ime { commitText("日本語 😀", 1) }
+            // Observe composition in the page. Waiting between IME calls lets the
+            // real keyboard treat the test input as an external edit and commit it.
+            awaitArticle(scenario, """
+                (() => {
+                    window.compositions = [];
+                    const editor = document.querySelector(".cm-content");
+                    window.probe = new MutationObserver(() => {
+                        const text = editor.querySelector(".cm-line")?.textContent;
+                        if (text !== window.compositions.at(-1)) window.compositions.push(text);
+                    });
+                    window.probe.observe(editor, { subtree: true, childList: true, characterData: true });
+                    return "listening";
+                })()
+            """.trimIndent(), "listening")
+            connection.ime {
+                setSelection(0, 0) && setComposingText("Прив", 1) && commitText("Привет ", 1) &&
+                    setComposingText("にほん", 1) && commitText("日本語 😀", 1) && finishComposingText()
+            }
             awaitArticle(scenario, first, "Привет 日本語 😀#+TITLE: Входящие")
-            ime { finishComposingText() }
-            ime { setSelection(0, 6) }
+            awaitArticle(scenario, """
+                (() => {
+                    window.probe.disconnect();
+                    const first = window.compositions.indexOf("Прив#+TITLE: Входящие");
+                    const second = window.compositions.indexOf("Привет にほん#+TITLE: Входящие");
+                    return first >= 0 && second > first ? "composed" : window.compositions.join("|");
+                })()
+            """.trimIndent(), "composed")
+            connection.ime { setSelection(0, 6) }
             val selection = """
                 (() => {
                     const s = getSelection();
@@ -468,17 +444,24 @@ class FolderSelectionTest {
                 })()
             """.trimIndent()
             awaitArticle(scenario, selection, "Привет")
-            ime { commitText("Вставка\n𠮷", 1) }
+            connection.ime { commitText("Вставка\n𠮷", 1) }
             awaitArticle(scenario, "($lines).split('\\n').slice(0, 2).join('\\n')", "Вставка\n𠮷 日本語 😀#+TITLE: Входящие")
-            command("Undo")
+            command(scenario, "Undo")
             awaitArticle(scenario, first, "Привет 日本語 😀#+TITLE: Входящие")
-            command("Redo")
+            command(scenario, "Redo")
             awaitArticle(scenario, first, "Вставка")
-            command("Reading")
+            command(scenario, "Reading")
             awaitArticle(scenario, "document.querySelector('article').textContent.includes('𠮷 日本語 😀').toString()", "true")
+            awaitArticle(scenario, "document.querySelector('.modes small').textContent", "Unsaved")
+            scenario.moveToState(Lifecycle.State.CREATED)
+            scenario.moveToState(Lifecycle.State.RESUMED)
+            tapLink(scenario, "Группы")
+            clickLabel(string(R.string.keep_editing))
+            clickLabel(string(R.string.refresh))
+            clickLabel(string(R.string.keep_editing))
             clickLabel(string(R.string.back_to_files))
             clickLabel(string(R.string.keep_editing))
-            command("Source")
+            command(scenario, "Source")
             awaitArticle(scenario, first, "Вставка")
             scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
             clickLabel(string(R.string.discard))
@@ -486,6 +469,111 @@ class FolderSelectionTest {
             clickLabel("Inbox.org")
             awaitReading(scenario, "header", "Входящие")
         }
+    }
+
+    @Test
+    fun t025_preservesReadingAndSourcePositionsAndRestoresCleanState() {
+        withFixtureTree { scenario ->
+            openCase("big.org")
+            awaitReading(scenario, "header", "Длинная заметка")
+            fun scroll(selector: String, top: Int) {
+                awaitArticle(scenario, """
+                    (() => {
+                        const el = document.querySelector("$selector");
+                        if (!el || el.scrollHeight < el.clientHeight + $top) return null;
+                        el.scrollTop = $top;
+                        return Math.round(el.scrollTop).toString();
+                    })()
+                """.trimIndent(), top.toString())
+            }
+            fun position(selector: String, top: Int) {
+                awaitArticle(scenario, """
+                    Math.round(document.querySelector("$selector")?.scrollTop).toString()
+                """.trimIndent(), top.toString())
+            }
+            awaitArticle(scenario, """
+                (window.originalArticle = document.querySelector("article").textContent, "captured")
+            """.trimIndent(), "captured")
+            scroll("article", 700)
+            command(scenario, "Source")
+            scroll(".cm-scroller", 350)
+            command(scenario, "Reading")
+            position("article", 700)
+            command(scenario, "Source")
+            position(".cm-scroller", 350)
+            val indicator = "document.querySelector('.modes small').textContent"
+            awaitArticle(scenario, indicator, "")
+            awaitArticle(scenario, """
+                (() => {
+                    const rect = document.querySelector(".cm-scroller").getBoundingClientRect();
+                    const x = rect.left + 12, y = rect.top + 40;
+                    if (!document.elementFromPoint(x, y)?.closest(".cm-line")) return null;
+                    window.tapPoint = [x / innerWidth, y / innerHeight];
+                    return "ready";
+                })()
+            """.trimIndent(), "ready")
+            tapEditor(scenario).ime { commitText("Edited ", 1) }
+            awaitArticle(scenario, indicator, "Unsaved")
+            command(scenario, "Reading")
+            position("article", 700)
+            awaitArticle(scenario, "document.querySelector('article').textContent.includes('Edited').toString()", "true")
+            command(scenario, "Source")
+            command(scenario, "Undo")
+            awaitArticle(scenario, indicator, "")
+            command(scenario, "Reading")
+            awaitArticle(scenario, """
+                (document.querySelector("article:not([hidden])")?.textContent === window.originalArticle).toString()
+            """.trimIndent(), "true")
+            clickLabel(string(R.string.back_to_files))
+            awaitLabel("big.org")
+        }
+    }
+
+    private fun openCase(name: String) {
+        clickLabel("cases")
+        // Wait for the first child before scrolling the lazy list.
+        awaitLabel("big.org")
+        scrollToLabel(name)
+        clickLabel(name)
+    }
+
+    private fun tapEditor(scenario: ActivityScenario<MainActivity>): InputConnection {
+        tapWebPoint(scenario)
+        awaitArticle(scenario, "document.activeElement.matches('.cm-content').toString()", "true")
+        val input = LinkedBlockingQueue<InputConnection>()
+        val deadline = SystemClock.elapsedRealtime() + 5_000
+        while (input.isEmpty() && SystemClock.elapsedRealtime() < deadline) {
+            scenario.onActivity { activity ->
+                val web = activity.findViewById<WebView>(R.id.frontend_webview)
+                // On cold start Gboard can finish composition while opening its input view.
+                val insets = ViewCompat.getRootWindowInsets(web)
+                if (insets?.isVisible(WindowInsetsCompat.Type.ime()) == true) {
+                    web.onCreateInputConnection(EditorInfo())?.let { input.offer(it) }
+                }
+            }
+            if (input.isEmpty()) SystemClock.sleep(100)
+        }
+        return checkNotNull(input.poll()) { "Expected the software keyboard and a WebView IME connection" }
+    }
+
+    // WebView may run the IME connection on its own handler thread.
+    private fun InputConnection.ime(action: InputConnection.() -> Boolean) {
+        val task = FutureTask { action() }
+        (handler ?: Handler(Looper.getMainLooper())).post(task)
+        assertTrue(task.get(5, TimeUnit.SECONDS))
+    }
+
+    private fun command(scenario: ActivityScenario<MainActivity>, label: String) {
+        val quoted = JSONObject.quote(label)
+        awaitArticle(scenario, """
+            (() => {
+                const button = Array.from(document.querySelectorAll(".modes button, .editor-tools button"))
+                    .find(b => b.textContent === $quoted && !b.disabled);
+                if (!button) return null;
+                button.click();
+                return "clicked";
+            })()
+        """.trimIndent(), "clicked")
     }
 
     // WebView must produce a trusted click. Use the actual DOM bounds at the current density.

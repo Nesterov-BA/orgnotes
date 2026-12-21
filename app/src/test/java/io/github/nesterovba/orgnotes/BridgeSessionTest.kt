@@ -13,8 +13,8 @@ class BridgeSessionTest {
         val session = BridgeSession(revision)
         val base = mapOf("version" to "1", "requestId" to "e".repeat(32))
         val message = base + ("sessionId" to session.sessionId)
-        val modified = message + ("type" to "modified")
-        val restored = message + ("type" to "restored")
+        val modified = message + mapOf("type" to "modified", "editorRevision" to "1")
+        val restored = message + mapOf("type" to "restored", "editorRevision" to "2")
         fun receive(fields: Map<String, String>) = session.receive(FRONTEND_ORIGIN, true, fields)
         assertEquals(Action.SEND_DOCUMENT, receive(base + ("type" to "ready")))
         assertEquals(Action.IGNORE, receive(modified))
@@ -25,6 +25,14 @@ class BridgeSessionTest {
         assertEquals(Action.IGNORE, receive(restored + ("extra" to "unexpected")))
         assertEquals(Action.IGNORE, session.receive(FRONTEND_ORIGIN, false, restored))
         assertEquals(Action.RESTORED, receive(restored))
+        // T-026: delayed and duplicate revisions cannot flip the flag again.
+        assertEquals(Action.IGNORE, receive(modified))
+        assertEquals(Action.IGNORE, receive(restored))
+        for (invalid in listOf("0", "-1", "3.5", "9007199254740992")) {
+            assertEquals(Action.IGNORE, receive(modified + ("editorRevision" to invalid)))
+        }
+        assertEquals(Action.MODIFIED, receive(modified + ("editorRevision" to "3")))
+        assertEquals(3L, session.editorRevision)
     }
 
     @Test

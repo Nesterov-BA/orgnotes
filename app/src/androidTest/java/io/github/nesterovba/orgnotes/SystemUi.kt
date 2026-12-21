@@ -1,5 +1,6 @@
 package io.github.nesterovba.orgnotes
 
+import android.os.Build
 import android.os.SystemClock
 import android.view.accessibility.AccessibilityNodeInfo
 import androidx.test.platform.app.InstrumentationRegistry
@@ -19,6 +20,9 @@ internal fun awaitLabel(label: String, click: Boolean = false) {
                 if (button?.isEnabled == true && button.performAction(AccessibilityNodeInfo.ACTION_CLICK)) return
             }
         }
+        // After DocumentsUI returns, the accessibility cache can still contain
+        // only the first rows of the Compose tree. Fetch fresh nodes on a miss.
+        if (Build.VERSION.SDK_INT >= 34) automation.clearCache()
         SystemClock.sleep(150)
     }
     val visible = automation.rootInActiveWindow?.descendants()?.mapNotNull { it.text }?.toList()

@@ -17,9 +17,9 @@ if (port && window === window.top) {
             depth,
             imageUrl: path => androidImageUrl(path, sessionId, depth),
             onLink: target => activate(target.kind === "external" ? target.url : "file:" + target.path),
-        }, dirty => {
+        }, (dirty, revision) => {
             indicator.textContent = dirty ? "Unsaved" : "";
-            changed(dirty);
+            changed(dirty, revision);
         });
         for (const mode of ["Reading", "Source"] as const) {
             const button = document.createElement("button");
@@ -32,8 +32,6 @@ if (port && window === window.top) {
                 for (const item of controls.querySelectorAll("button")) {
                     item.setAttribute("aria-pressed", String(item === button));
                 }
-                root.classList.toggle("editing", mode === "Source");
-                window.scrollTo(0, 0);
             };
             controls.append(button);
         }

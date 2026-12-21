@@ -48,7 +48,7 @@ const colors = HighlightStyle.define([
     { tag: tags.emphasis, class: "org-emphasis" },
 ]);
 
-export function createSourceEditor(parent: HTMLElement, original: string, onDirty: (dirty: boolean) => void) {
+export function createSourceEditor(parent: HTMLElement, original: string, onChange: (dirty: boolean) => void) {
     const tools = document.createElement("div");
     tools.className = "editor-tools";
     function command(label: string, run: (view: EditorView) => boolean) {
@@ -118,8 +118,8 @@ export function createSourceEditor(parent: HTMLElement, original: string, onDirt
                 if (changed !== dirty) {
                     dirty = changed;
                     notice.textContent = dirty ? "Unsaved · in memory only" : "Temporary edits only";
-                    onDirty(dirty);
                 }
+                onChange(dirty);
             }),
         ],
     });

@@ -15,16 +15,24 @@ const files = mountFiles(fixtures, fixture, tree);
 let receive: (message: HostMessage) => void;
 const images = new Map(fixtures.filter(file => file.image).map(file => [file.path, file.image]));
 let parents: string[] = [];
-let sequence = 0;
-let sessionId = "";
+let sessionId = 0;
+let activeFixture = "";
+let dirty = false;
 let requestNumber = 0;
 
-function openFixture(): void {
-    sessionId = String(++sequence);
+function openFixture(): boolean {
+    if (dirty && !window.confirm("Discard unsaved edits?")) {
+        fixture.value = activeFixture;
+        return false;
+    }
+    dirty = false;
+    activeFixture = fixture.value;
+    sessionId++;
     mode.selectedIndex = 0;
     const { path, name, text } = files.current();
     parents = path.split("/").slice(0, -1);
     receive({ type: "openDocument", sessionId, name, text, depth: parents.length });
+    return true;
 }
 
 function resolvedPath(target: { depth: number; names: string[] }) {
@@ -37,8 +45,7 @@ const transport: HostTransport = {
         for (const [id, note] of files.notes) {
             if (note.path !== path) continue;
             fixture.value = id;
-            openFixture();
-            root.scrollIntoView({ block: "start" });
+            if (openFixture()) root.scrollIntoView({ block: "start" });
             return true;
         }
         return false;
@@ -51,7 +58,13 @@ const transport: HostTransport = {
     },
     send(message) {
         if (message.type === "ready") {
+            dirty = false; // Initial mount or a deliberate Vite HMR reset.
             openFixture();
+            return;
+        }
+        if (message.sessionId !== sessionId) return;
+        if (message.type === "changed") {
+            dirty = message.dirty;
             return;
         }
         const reply: HostMessage = {

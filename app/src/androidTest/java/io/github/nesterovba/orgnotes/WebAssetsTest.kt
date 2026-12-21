@@ -24,6 +24,7 @@ class WebAssetsTest {
         for (invalid in listOf(
             "", "{", "[]", "true", "{'type':'ready'}", """{"type":"ready"}{}""",
             """{"version":"1"}""", """{"version":1,"version":1}""",
+            """{"editorRevision":"1"}""", """{"editorRevision":true}""",
             """{"type":null}""", """{"type":false}""", """{"type":{}}""", " ".repeat(513),
         )) assertNull(invalid, parseBridgeMessage(invalid))
         assertEquals(mapOf("version" to "1", "type" to "ready"),

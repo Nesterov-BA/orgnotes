@@ -1,6 +1,6 @@
 import "katex/dist/katex.min.css";
 import "./app.css";
-import type { HostTransport } from "./transport";
+import { activeSession, type HostTransport } from "./transport";
 import { mountDocument } from "./document";
 import { resolveImagePath } from "./images";
 
@@ -26,7 +26,7 @@ export function mountApp(root: HTMLElement, host?: HostTransport): () => void {
         return target && host?.imageUrl(target);
     }
 
-    function open(text: string) {
+    function open(text: string, sessionId: number) {
         note?.destroy();
         note = mountDocument(panel, text, {
             depth, imageUrl,
@@ -38,24 +38,25 @@ export function mountApp(root: HTMLElement, host?: HostTransport): () => void {
                     status.scrollIntoView({ block: "nearest" });
                 }
             },
-        }, dirty => mode.classList.toggle("dirty", dirty));
+        }, dirty => {
+            mode.classList.toggle("dirty", dirty);
+            host?.send({ type: "changed", sessionId, dirty });
+        });
     }
 
-    let sessionId: string | undefined;
-
-    host?.connect((message) => {
+    host?.connect(activeSession(message => {
+        const { sessionId } = message;
         if (message.type === "openDocument") {
-            sessionId = message.sessionId;
             name.textContent = message.name;
             depth = message.depth;
-            open(message.text);
+            open(message.text, sessionId);
             mode.classList.remove("dirty");
             mode.textContent = "Reading";
             status.textContent = "";
             documentPanel.hidden = false;
             return;
         }
-        if (!note || sessionId !== message.sessionId) return;
+        if (!note) return;
 
         switch (message.type) {
             case "setMode":
@@ -63,7 +64,7 @@ export function mountApp(root: HTMLElement, host?: HostTransport): () => void {
                 note.setMode(message.mode);
                 break;
             case "requestSnapshot":
-                host.send({ type: "snapshot", sessionId, requestId: message.requestId, text: note.text() });
+                host.send({ type: "snapshot", sessionId, requestId: message.requestId, ...note.snapshot() });
                 break;
             case "loadResource":
                 host.send({ type: "resourceRequest", sessionId, path: message.path });
@@ -72,7 +73,7 @@ export function mountApp(root: HTMLElement, host?: HostTransport): () => void {
                 status.textContent = message.text;
                 break;
         }
-    });
+    }));
     host?.send({ type: "ready" });
     return () => note?.destroy();
 }

@@ -25,6 +25,7 @@ import io.github.nesterovba.orgnotes.R
 import io.github.nesterovba.orgnotes.data.DocumentResult
 import io.github.nesterovba.orgnotes.data.NoteImages
 import io.github.nesterovba.orgnotes.data.NoteSource
+import io.github.nesterovba.orgnotes.session.EditorSession
 import io.github.nesterovba.orgnotes.session.OpenNote
 import io.github.nesterovba.orgnotes.web.BridgeSession
 import io.github.nesterovba.orgnotes.web.ImageRequests
@@ -38,11 +39,11 @@ import kotlinx.coroutines.job
 internal fun NotePanel(
     note: OpenNote,
     images: NoteImages,
-    modified: Boolean,
     close: () -> Unit,
     refresh: () -> Unit,
-    onDirty: (Boolean) -> Unit,
-    onLink: (LinkTarget) -> Unit,
+    onOpened: (String) -> Unit,
+    onChange: (EditorSession) -> Unit,
+    onLink: (String, LinkTarget) -> Unit,
 ) {
     Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
         Row {
@@ -69,11 +70,11 @@ internal fun NotePanel(
                 TextButton(onClick = refresh) { Text(stringResource(R.string.retry)) }
             }
             is DocumentResult.Success -> {
-                if (result.value.text.isEmpty() && !modified) {
+                if (result.value.text.isEmpty() && note.editor?.dirty != true) {
                     Text(stringResource(R.string.empty_note))
                 }
-                key(note.entry.id, note.entry.parents, result.value.sha256) {
-                    DocumentView(result.value, images, onLink, onDirty)
+                key(note.openingId) {
+                    DocumentView(result.value, images, onLink, onOpened, onChange)
                 }
             }
         }
@@ -84,8 +85,9 @@ internal fun NotePanel(
 private fun DocumentView(
     source: NoteSource,
     images: NoteImages,
-    onLink: (LinkTarget) -> Unit,
-    onDirty: (Boolean) -> Unit,
+    onLink: (String, LinkTarget) -> Unit,
+    onOpened: (String) -> Unit,
+    onChange: (EditorSession) -> Unit,
 ) {
     val supported = remember { WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER) }
     if (!supported) {
@@ -116,8 +118,8 @@ private fun DocumentView(
             val session = BridgeSession(source.sha256)
             val requests = ImageRequests(session, images, scope.coroutineContext.job)
             createFrontendWebView(context, images = requests, configure = {
-                attachDocumentBridge(source, session, images.depth, scope, onLink, onDirty) {
-                    onDirty(false)
+                attachDocumentBridge(source, session, images.depth, scope, { onLink(session.sessionId, it) }, onChange) {
+                    onOpened(session.sessionId)
                     opened = true
                 }
             }) { failed = true }

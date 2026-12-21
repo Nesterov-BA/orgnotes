@@ -7,10 +7,12 @@ import androidx.webkit.WebMessageCompat
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import io.github.nesterovba.orgnotes.data.NoteSource
+import io.github.nesterovba.orgnotes.session.EditorSession
 import java.io.IOException
 import java.io.StringReader
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
@@ -21,15 +23,15 @@ internal fun WebView.attachDocumentBridge(
     depth: Int,
     scope: CoroutineScope,
     onLink: (LinkTarget) -> Unit,
-    onDirty: (Boolean) -> Unit,
+    onChange: (EditorSession) -> Unit,
     onOpened: () -> Unit,
 ) {
     if (!WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) return
     WebViewCompat.addWebMessageListener(this, "orgNotes", setOf(FRONTEND_ORIGIN)) {
             _, message, origin, mainFrame, reply ->
-        if (message.type != WebMessageCompat.TYPE_STRING) return@addWebMessageListener
+        if (!scope.isActive || message.type != WebMessageCompat.TYPE_STRING) return@addWebMessageListener
         val fields = parseBridgeMessage(message.data.orEmpty()) ?: return@addWebMessageListener
-        when (session.receive(origin.toString(), mainFrame, fields)) {
+        when (val action = session.receive(origin.toString(), mainFrame, fields)) {
             BridgeSession.Action.SEND_DOCUMENT -> scope.launch {
                 val json = withContext(Dispatchers.Default) {
                     JSONObject()
@@ -46,18 +48,19 @@ internal fun WebView.attachDocumentBridge(
                 reply.postMessage(json)
             }
             BridgeSession.Action.DISPLAY -> onOpened()
-            BridgeSession.Action.MODIFIED -> onDirty(true)
-            BridgeSession.Action.RESTORED -> onDirty(false)
+            BridgeSession.Action.MODIFIED, BridgeSession.Action.RESTORED -> onChange(
+                EditorSession(session.sessionId, session.editorRevision, action == BridgeSession.Action.MODIFIED),
+            )
             BridgeSession.Action.LINK -> {
                 val target = parseLinkTarget(fields.getValue("target"), depth) ?: return@addWebMessageListener
-                scope.launch { onLink(target) }
+                onLink(target)
             }
             BridgeSession.Action.IGNORE -> Unit
         }
     }
 }
 
-// Web requests are small control messages. Only version is numeric.
+// Web requests are small control messages. Version and editor revision are numeric.
 internal fun parseBridgeMessage(raw: String): Map<String, String>? {
     if (raw.length > 4608) return null
     val fields = mutableMapOf<String, String>()
@@ -67,7 +70,7 @@ internal fun parseBridgeMessage(raw: String): Map<String, String>? {
             reader.beginObject()
             while (reader.hasNext()) {
                 val key = reader.nextName()
-                val expected = if (key == "version") JsonToken.NUMBER else JsonToken.STRING
+                val expected = if (key == "version" || key == "editorRevision") JsonToken.NUMBER else JsonToken.STRING
                 if (key in fields || reader.peek() != expected) return null
                 fields[key] = reader.nextString()
             }

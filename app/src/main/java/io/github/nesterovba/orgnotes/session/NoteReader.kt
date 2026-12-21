@@ -9,20 +9,55 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
+internal data class EditorSession(val id: String, val revision: Long = 0, val dirty: Boolean = false)
+
 internal data class OpenNote(
     val entry: TreeEntry,
     val result: DocumentResult<NoteSource>? = null,
     val linkError: DocumentResult.Error? = null,
+    val editor: EditorSession? = null,
+    val openingId: Long = 0,
 )
 
 internal class NoteReader(private val scope: CoroutineScope) {
     private val current = MutableStateFlow<OpenNote?>(null)
     val state = current.asStateFlow()
+    private var nextId = 0L
     private var pending: Job? = null
 
-    fun open(entry: TreeEntry, read: suspend () -> DocumentResult<NoteSource>) {
+    // A replacement WebView must acknowledge the exact read it was created for.
+    fun attach(openingId: Long, sessionId: String) {
+        val note = current.value ?: return
+        if (note.openingId != openingId || note.result !is DocumentResult.Success) return
         pending?.cancel()
-        current.value = OpenNote(entry)
+        current.value = note.copy(editor = EditorSession(sessionId))
+    }
+
+    fun changed(editor: EditorSession) {
+        val note = current.value ?: return
+        val active = note.editor ?: return
+        if (editor.id != active.id || editor.revision <= active.revision) return
+        // Discarding an earlier edit cannot authorize dropping subsequent keystrokes.
+        pending?.cancel()
+        current.value = note.copy(editor = editor)
+    }
+
+    private fun canLeave(discard: EditorSession?): Boolean {
+        val editor = current.value?.editor
+        return if (discard != null) editor == discard else editor?.dirty != true
+    }
+
+    fun prepareRefresh(discard: EditorSession?): Boolean {
+        if (!canLeave(discard)) return false
+        pending?.cancel()
+        current.value = current.value?.let { OpenNote(it.entry) }
+        return true
+    }
+
+    fun open(entry: TreeEntry, read: suspend () -> DocumentResult<NoteSource>) {
+        if (!canLeave(null)) return
+        pending?.cancel()
+        current.value = OpenNote(entry, openingId = ++nextId)
         pending = scope.launch {
             val result = read()
             ensureActive()
@@ -34,10 +69,11 @@ internal class NoteReader(private val scope: CoroutineScope) {
     fun follow(
         from: TreeEntry,
         resolve: suspend () -> DocumentResult<TreeEntry>,
+        discard: EditorSession? = null,
         read: suspend (TreeEntry) -> DocumentResult<NoteSource>,
     ) {
         val source = current.value ?: return
-        if (source.entry != from || source.result !is DocumentResult.Success) return
+        if (!canLeave(discard) || source.entry != from || source.result !is DocumentResult.Success) return
         pending?.cancel()
         current.value = source.copy(linkError = null)
         pending = scope.launch {
@@ -52,7 +88,7 @@ internal class NoteReader(private val scope: CoroutineScope) {
             ensureActive()
             current.value = when (result) {
                 is DocumentResult.Error -> current.value?.copy(linkError = result)
-                is DocumentResult.Success -> OpenNote(entry, result)
+                is DocumentResult.Success -> OpenNote(entry, result, openingId = ++nextId)
             }
         }
     }
@@ -62,7 +98,8 @@ internal class NoteReader(private val scope: CoroutineScope) {
         if (note.entry.id == entry.id) current.value = note.copy(entry = entry)
     }
 
-    fun close() {
+    fun close(discard: EditorSession? = null) {
+        if (!canLeave(discard)) return
         pending?.cancel()
         current.value = null
     }
